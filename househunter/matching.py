@@ -84,7 +84,7 @@ def match(lst: Listing, c: Criteria, station_m: float | None = None) -> Match:
         fail(f"kind {lst.kind}")
 
     if lst.kind == "room":
-        rooms = _eligible_rooms(lst, c)
+        rooms = eligible_rooms(lst, c)
         if rooms is not None and not rooms:
             fail("no room fits price/en-suite")
         elif rooms is None:
@@ -135,7 +135,7 @@ def match(lst: Listing, c: Criteria, station_m: float | None = None) -> Match:
     return m
 
 
-def _eligible_rooms(lst: Listing, c: Criteria) -> list[RoomOption] | None:
+def eligible_rooms(lst: Listing, c: Criteria) -> list[RoomOption] | None:
     """Room options satisfying price + en-suite together, or None if the ad has no per-room data."""
     if not lst.room_options:
         return None

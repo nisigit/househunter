@@ -10,7 +10,11 @@ First-time setup (Supabase database, a dedicated Gmail, your search profiles, a 
 ```sh
 uv run python -m househunter.run --dry-run --criteria my-criteria.json   # no database, prints matches
 DATABASE_URL=postgresql://... uv run python -m househunter.run         # one polling pass
+uv run python -m househunter.digest --preview out/                     # render pending emails, send nothing
 ```
+
+GitHub Actions (`poll.yml`) polls every 30 minutes from 06:00 to 23:59 UTC, then emails each profile its new
+matches (up to 40 per email; the rest follow in the next run).
 
 Tests: `uv run pytest` (database tests need `TEST_DATABASE_URL`; see `tests/test_db.py`).
 

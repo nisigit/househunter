@@ -22,10 +22,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      # Logs are public on this repo: the poller only logs counts and listing ids, never profile contents.
+      # Logs are public on this repo: both steps log counts and ids only, never profile contents or addresses.
       - run: uv run python -m househunter.run
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Runs even if one source failed, so matches from the others still go out.
+      - if: success() || failure()
+        run: uv run python -m househunter.digest
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
 
   # GitHub disables scheduled workflows after 60 days without repo activity; re-enabling resets that clock.
   keepalive:

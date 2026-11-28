@@ -1,0 +1,101 @@
+import os
+import smtplib
+from datetime import date
+
+import pytest
+
+from househunter import db, digest
+from househunter.digest import Item, render_html, render_text, subject, what
+from househunter.matching import Criteria
+from househunter.models import Listing, RoomOption
+
+TODAY = date(2026, 11, 28)
+
+
+def flat(**kw) -> Listing:
+    d = dict(source="rightmove", source_id="1", url="https://www.rightmove.co.uk/properties/1", kind="whole",
+             title="1 bed flat to rent", price_amount=1850, price_period="pcm", bedrooms=1,
+             property_type="Flat", address="Kingsland Road, London E8", outcode="E8")
+    d.update(kw)
+    return Listing(**d)
+
+
+def test_what_describes_the_fitting_room():
+    c = Criteria(kinds=["room"], max_price_pcm=1000, ensuite_only=True)
+    lst = flat(kind="room", bedrooms=None, room_options=[
+        RoomOption(1100, "pcm", "double", True), RoomOption(950, "pcm", "double", True),
+        RoomOption(700, "pcm", "single", False)])
+    assert what(lst, c) == "Double room, en-suite (£950)"
+    assert what(flat(bedrooms=0, property_type="Studio"), Criteria()) == "Studio"
+    assert what(flat(bedrooms=0), Criteria()) == "Studio flat"
+    assert what(flat(), Criteria()) == "1 bed flat"
+
+
+def test_render_escapes_and_flags_unverified():
+    lst = flat(title='<script>alert(1)</script> & "quotes"', price_amount=450, price_period="pw",
+               available_from=date(2027, 1, 10))
+    items = [Item(lst, ["station"], None, None), Item(flat(source_id="2", price_amount=1700), [], "Dalston Junction", 400)]
+    html = render_html("Flats", items, Criteria(), more=3, today=TODAY)
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "station distance unknown" in html and "3 more in the next email" in html
+    text = render_text("Flats", items, Criteria(), more=0, today=TODAY)
+    assert "£1,950 pcm (£450 pw)" in text and "available 10 Jan" in text
+    assert "Dalston Junction · 400m, ~6 min walk" in text
+    assert subject("Flats", items) == "Flats: 2 new matches, from £1,700 pcm"
+
+
+URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture
+def conn():
+    if not URL:
+        pytest.skip("TEST_DATABASE_URL not set")
+    c = db.connect(URL)
+    c.execute("drop table if exists matches, profiles, runs, listings cascade")
+    db.apply_schema(c)
+    yield c
+    c.close()
+
+
+def seed(conn, n: int, email: str | None = "me@example.com") -> int:
+    pid = conn.execute("insert into profiles (name, email, criteria) values ('Flats', %s, %s) returning id",
+                       (email, '{"kinds": ["whole"]}')).fetchone()["id"]
+    for i in range(n):
+        lst = flat(source_id=str(i), price_amount=1500 + i)
+        db.upsert(conn, lst, {"name": "Dalston Junction", "modes": ["overground"]}, 300)
+        db.record_match(conn, pid, lst.id, [])
+    return pid
+
+
+def test_send_marks_batch_and_leaves_the_rest(conn, monkeypatch):
+    monkeypatch.setattr(digest, "MAX_PER_EMAIL", 3)
+    pid = seed(conn, 5)
+    conn.execute("update matches set state = 'hidden' where listing_id = 'rightmove:4'")
+    sent = []
+    assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY)
+    assert len(sent) == 1 and sent[0]["To"] == "me@example.com"
+    assert "1 more in the next email" in sent[0].get_body(("plain",)).get_content()
+    assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY)
+    assert len(sent) == 2 and sent[1]["Subject"].startswith("Flats: 1 new match,")
+    assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY) and len(sent) == 2  # nothing left
+    unsent = conn.execute("select listing_id from matches where profile_id = %s and notified_at is null",
+                          (pid,)).fetchall()
+    assert unsent == [{"listing_id": "rightmove:4"}]  # hidden: never sent
+
+
+def test_failed_send_keeps_matches_for_next_time(conn):
+    seed(conn, 2)
+
+    def boom(msg):
+        raise smtplib.SMTPRecipientsRefused({"me@example.com": (550, b"no")})
+
+    assert not digest.send_digests(conn, "bot@example.com", boom, TODAY)
+    sent = []
+    assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY) and len(sent) == 1
+
+
+def test_preview_marks_nothing(conn):
+    seed(conn, 2)
+    digest.send_digests(conn, "x@example.invalid", lambda m: None, TODAY, mark=False)
+    assert conn.execute("select count(*) from matches where notified_at is null").fetchone()["count"] == 2
