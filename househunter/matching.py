@@ -19,6 +19,7 @@ class Area:
     center: list[float] | None = None
     radius_m: float | None = None
     outcodes: list[str] | None = None
+    label: str | None = None  # display only, e.g. "1.5km around Dalston Junction"
 
     def contains(self, lst: Listing) -> bool | None:
         if self.outcodes is not None:

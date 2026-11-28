@@ -4,6 +4,9 @@ Personal London rental aggregator: collects new listings from Rightmove and Spar
 email alerts later), stores them in Postgres, and matches them against saved search profiles — price,
 bedrooms or room details (en-suite, number of sharers, bills), areas, and distance to the nearest TfL station.
 
+First-time setup (Supabase database, a dedicated Gmail, your search profiles, a first cloud run):
+`scripts/setup-wizard.sh`. Edit profiles later with `uv run python scripts/add_profile.py`.
+
 ```sh
 uv run python -m househunter.run --dry-run --criteria my-criteria.json   # no database, prints matches
 DATABASE_URL=postgresql://... uv run python -m househunter.run         # one polling pass

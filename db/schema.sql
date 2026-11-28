@@ -72,3 +72,10 @@ create table if not exists runs (
     requests     integer,
     error        text
 );
+
+-- Supabase serves the public schema over its Data API to anyone holding the project's anon key.
+-- RLS with no policies closes that door; the worker connects as the table owner, which bypasses RLS.
+alter table listings enable row level security;
+alter table profiles enable row level security;
+alter table matches enable row level security;
+alter table runs enable row level security;
