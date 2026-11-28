@@ -22,9 +22,8 @@ SOURCES = {
         [r"PROPERTYIDS", r"PROPERTYLISTLATITUDES"],
     ),
     "spareroom": (
-        "https://www.spareroom.co.uk/flatshare/search.pl"
-        "?flatshare_type=offered&location_type=area&search=London&max_rent=1200&per=pcm",
-        [r"listing-result", r"data-listing-id", r"pcm|pw"],
+        "https://www.spareroom.co.uk/flatshare/london",
+        [r'data-listing-id="\d+"|flatshare_id=\d+', r"\bpcm\b|\bpw\b"],
     ),
     "zoopla": (
         "https://www.zoopla.co.uk/to-rent/property/london/?price_frequency=per_month&price_max=2500",
@@ -38,16 +37,16 @@ BROWSER_HEADERS = {
 }
 
 
-def fetch_httpx(url: str) -> tuple[int, str]:
+def fetch_httpx(url: str) -> tuple[int, str, dict]:
     headers = {**BROWSER_HEADERS, "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
     r = httpx.get(url, headers=headers, follow_redirects=True, timeout=20)
-    return r.status_code, r.text
+    return r.status_code, r.text, dict(r.headers)
 
 
-def fetch_cffi(url: str) -> tuple[int, str]:
+def fetch_cffi(url: str) -> tuple[int, str, dict]:
     r = cffi.get(url, impersonate="chrome", headers=BROWSER_HEADERS, timeout=20)
-    return r.status_code, r.text
+    return r.status_code, r.text, dict(r.headers)
 
 
 def main() -> None:
@@ -57,15 +56,17 @@ def main() -> None:
             continue
         for client, fetch in (("httpx", fetch_httpx), ("curl_cffi", fetch_cffi)):
             try:
-                status, body = fetch(url)
+                status, body, headers = fetch(url)
             except Exception as e:  # report and move on: this is a probe
                 print(f"{name:10} {client:9} ERROR {type(e).__name__}: {e}")
                 continue
             found = [m for m in markers if re.search(m, body)]
-            blocked = bool(re.search(r"cf-chl|challenge-platform|Just a moment|captcha|Access Denied",
-                                     body, re.I))
-            print(f"{name:10} {client:9} {status} {len(body):>8}B markers={len(found)}/{len(markers)}"
-                  f"{' BLOCK-PAGE' if blocked else ''}")
+            print(f"{name:10} {client:9} {status} {len(body):>8}B markers={len(found)}/{len(markers)}")
+            if status >= 400:
+                h = {k.lower(): v for k, v in headers.items()}
+                title = re.search(r"<title>(.*?)</title>", body, re.S | re.I)
+                print(f"{'':21}server={h.get('server')} cf-ray={'cf-ray' in h} "
+                      f"title={title.group(1).strip()[:80] if title else None!r}")
             time.sleep(2)
 
 
