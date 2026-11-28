@@ -16,6 +16,10 @@ uv run python -m househunter.digest --preview out/                     # render 
 GitHub Actions (`poll.yml`) polls every 30 minutes from 06:00 to 23:59 UTC, then emails each profile its new
 matches (up to 40 per email; the rest follow in the next run).
 
+Web app (`web/`, Next.js on Vercel): matches on a map and in a list, with shortlist, hide, enquired and notes.
+Locally: put `DATABASE_URL` and `SITE_PASSWORD` in `web/.env.local`, then `cd web && npm install && npm run dev`.
+Map tiles: [OpenFreeMap](https://openfreemap.org), © OpenStreetMap contributors.
+
 Tests: `uv run pytest` (database tests need `TEST_DATABASE_URL`; see `tests/test_db.py`).
 
 Source reachability findings: [`spikes/FINDINGS.md`](spikes/FINDINGS.md).
