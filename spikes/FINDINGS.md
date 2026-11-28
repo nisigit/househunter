@@ -23,7 +23,7 @@ SpareRoom note: `/flatshare/london` returns results directly (~180KB); the `sear
 ## Decision
 
 - **Scrape directly from Actions:** Rightmove, SpareRoom.
-- **OpenRent:** its listings are syndicated to Rightmove, so most arrive via Rightmove anyway. Its own alert emails cover the rest.
+- **OpenRent:** paid OpenRent listings are syndicated to Rightmove, so some arrive that way (overlap unmeasured). OpenRent alert emails cover the rest.
 - **Zoopla:** saved-search alert emails → Gmail ingestion. Detail pages are blocked from Actions too, so use what the email carries and geocode the address.
 - Optional later: a self-hosted runner on the laptop for best-effort Zoopla/OpenRent enrichment whenever it's awake.
 - Rate limits still unknown — keep polling modest (every 30–60 min, detail fetch only for new listings).
