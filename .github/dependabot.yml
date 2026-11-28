@@ -11,3 +11,10 @@ updates:
     groups:
       web:
         patterns: ["*"]
+    ignore:
+      # TypeScript 7 is the native (Go) rewrite; Next.js builds still need the 5.x compiler API.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Types should track the Node major the app runs on (22.x), not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
