@@ -3,7 +3,7 @@
 import * as maplibregl from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
 import { money } from '@/lib/format'
-import type { Area, Item } from '@/lib/types'
+import type { Area, Destination, Item } from '@/lib/types'
 
 // OpenFreeMap: free OpenStreetMap vector tiles, no key or account needed.
 const STYLE = {
@@ -34,8 +34,9 @@ function areasGeoJSON(areas: Area[]): GeoJSON.FeatureCollection {
   }
 }
 
-export default function MatchMap({ items, areas, selected, hovered, shortlisted, onSelect }: {
-  items: Item[]; areas: Area[]; selected: string | null; hovered: string | null; shortlisted: boolean
+export default function MatchMap({ items, areas, places, selected, hovered, shortlisted, onSelect }: {
+  items: Item[]; areas: Area[]; places: Destination[]; selected: string | null; hovered: string | null
+  shortlisted: boolean
   onSelect: (id: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -89,6 +90,7 @@ export default function MatchMap({ items, areas, selected, hovered, shortlisted,
 
   // Pins for the listings in the current tab; refit the view when the set of places changes.
   const idsKey = items.map((i) => i.id).join(',')
+  const placesKey = JSON.stringify(places)
   useEffect(() => {
     const m = map.current
     if (!m) return
@@ -107,10 +109,25 @@ export default function MatchMap({ items, areas, selected, hovered, shortlisted,
       pins.current.set(item.id, { marker, el })
       b.extend([item.lng, item.lat])
     }
+    if (!b.isEmpty()) for (const p of places) b.extend([p.lng, p.lat])  // keep commute places in view too
     bounds.current = b
     fit()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey])
+  }, [idsKey, placesKey])
+
+  // The profile's commute places, drawn as fixed labels so you can see the journeys in context.
+  useEffect(() => {
+    const m = map.current
+    if (!m) return
+    const markers = places.map((p) => {
+      const el = document.createElement('div')
+      el.className = 'place'
+      el.textContent = p.label
+      return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(m)
+    })
+    return () => markers.forEach((mk) => mk.remove())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placesKey])
 
   useEffect(() => {
     for (const [id, { el }] of pins.current) {

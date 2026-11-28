@@ -7,6 +7,7 @@ so the UI can flag it (e.g. "en-suite not confirmed"). A criterion with data tha
 from dataclasses import dataclass, field
 from datetime import date
 
+from househunter.commute import Destination
 from househunter.geo import haversine_m, point_in_polygon
 from househunter.models import Kind, Listing, RoomOption
 from househunter.sources import SourceQuery
@@ -47,11 +48,13 @@ class Criteria:
     max_station_m: int | None = None
     station_modes: list[str] | None = None  # None = any TfL mode
     available_by: date | None = None
+    commutes: list[Destination] = field(default_factory=list)  # places to get to; optional max minutes each
 
     @classmethod
     def from_dict(cls, d: dict) -> "Criteria":
         d = dict(d)
         d["areas"] = [Area(**a) for a in d.get("areas", [])]
+        d["commutes"] = [Destination(**x) for x in d.get("commutes", [])]
         if isinstance(d.get("available_by"), str):
             d["available_by"] = date.fromisoformat(d["available_by"])
         return cls(**d)
@@ -73,7 +76,9 @@ class Match:
     unverified: list[str] = field(default_factory=list)  # criteria with no data
 
 
-def match(lst: Listing, c: Criteria, station_m: float | None = None) -> Match:
+def match(lst: Listing, c: Criteria, station_m: float | None = None,
+          commute_minutes: dict[str, int | None] | None = None) -> Match:
+    """`commute_minutes` maps Destination.key to cached journey minutes (None = TfL found no route)."""
     m = Match(ok=True)
 
     def fail(reason: str) -> None:
@@ -131,6 +136,16 @@ def match(lst: Listing, c: Criteria, station_m: float | None = None) -> Match:
 
     if c.available_by and lst.available_from and lst.available_from > c.available_by:
         fail(f"available {lst.available_from}")
+
+    for dest in c.commutes:
+        if dest.max_minutes is None:
+            continue  # shown, not filtered on
+        minutes = (commute_minutes or {}).get(dest.key)
+        if minutes is None:
+            if "commute" not in m.unverified:
+                m.unverified.append("commute")
+        elif minutes > dest.max_minutes:
+            fail(f"{dest.label} {minutes} min")
 
     return m
 

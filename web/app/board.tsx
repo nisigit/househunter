@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { setNotes, setState } from './actions'
-import { describe, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, SOURCES, UNVERIFIED, walkMinutes } from '@/lib/format'
+import { commuteMinutes, describe, destKey, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, SOURCES, UNVERIFIED, walkMinutes } from '@/lib/format'
 import type { Criteria, Item, MatchState } from '@/lib/types'
 
 const MatchMap = dynamic(() => import('./map'), { ssr: false, loading: () => <div className="map-loading" /> })
@@ -15,11 +15,16 @@ const TABS: { state: MatchState; label: string }[] = [
   { state: 'hidden', label: 'Hidden' },
 ]
 
+type Sorter = { label: string; fn: (a: Item, b: Item, c: Criteria) => number }
 const SORTS = {
-  newest: { label: 'Newest', fn: (a: Item, b: Item) => b.matchedMs - a.matchedMs },
-  cheapest: { label: 'Cheapest', fn: (a: Item, b: Item) => a.pricePcm - b.pricePcm },
-  station: { label: 'Nearest station', fn: (a: Item, b: Item) => (a.stationM ?? 1e9) - (b.stationM ?? 1e9) },
-}
+  newest: { label: 'Newest', fn: (a, b) => b.matchedMs - a.matchedMs },
+  cheapest: { label: 'Cheapest', fn: (a, b) => a.pricePcm - b.pricePcm },
+  station: { label: 'Nearest station', fn: (a, b) => (a.stationM ?? 1e9) - (b.stationM ?? 1e9) },
+  commute: {
+    label: 'Shortest commute',  // to the profile's first place
+    fn: (a, b, c) => (commuteMinutes(a, c.commutes![0]) ?? 1e9) - (commuteMinutes(b, c.commutes![0]) ?? 1e9),
+  },
+} satisfies Record<string, Sorter>
 type SortKey = keyof typeof SORTS
 
 export function Board({ profileId, criteria, initialItems, today }: {
@@ -40,7 +45,9 @@ export function Board({ profileId, criteria, initialItems, today }: {
     for (const i of items) c[i.state]++
     return c
   }, [items])
-  const shown = useMemo(() => items.filter((i) => i.state === tab).sort(SORTS[sort].fn), [items, tab, sort])
+  const shown = useMemo(() => items.filter((i) => i.state === tab).sort((a, b) => SORTS[sort].fn(a, b, criteria)),
+    [items, tab, sort, criteria])
+  const sortKeys = (Object.keys(SORTS) as SortKey[]).filter((k) => k !== 'commute' || criteria.commutes?.length)
 
   function update(id: string, patch: Partial<Item>, save: () => Promise<void>) {
     const before = items
@@ -78,7 +85,7 @@ export function Board({ profileId, criteria, initialItems, today }: {
           <label className="sort">
             <span className="visually-hidden">Sort by</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              {Object.entries(SORTS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+              {sortKeys.map((k) => <option key={k} value={k}>{SORTS[k].label}</option>)}
             </select>
           </label>
         </div>
@@ -99,7 +106,7 @@ export function Board({ profileId, criteria, initialItems, today }: {
         )}
       </section>
       <section className="map-pane" aria-label="Map">
-        <MatchMap items={shown} areas={criteria.areas ?? []} selected={selected} hovered={hovered}
+        <MatchMap items={shown} areas={criteria.areas ?? []} places={criteria.commutes ?? []} selected={selected} hovered={hovered}
           shortlisted={tab === 'shortlisted'} onSelect={(id) => { setSelected(id); setView('list') }} />
       </section>
       <button className="view-toggle btn btn-primary" onClick={() => setView(view === 'list' ? 'map' : 'list')}>
@@ -156,6 +163,18 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
             <span className="visually-hidden">({(item.stationModes ?? []).map((m) => MODE_NAMES[m]).join(', ')})</span>
           </p>
         )}
+        {(criteria.commutes ?? []).map((d) => {
+          const info = item.commutes[destKey(d)]
+          if (!info) return null
+          return (
+            <p className="commute" key={destKey(d)}>
+              <span className="commute-place">{d.label}</span>{' '}
+              {info.minutes == null ? <span className="muted">no public transport route</span> : <>
+                <b>{info.minutes} min</b> <span className="muted">by {info.summary}</span>
+              </>}
+            </p>
+          )
+        })}
         {details.length > 0 && <p className="facts">{details.join(', ')}</p>}
         {item.unverified.length > 0 && (
           <p className="unverified">{item.unverified.map((u) => UNVERIFIED[u] ?? u).join('. ')}</p>

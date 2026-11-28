@@ -110,6 +110,42 @@ def listing_from_row(r: dict) -> Listing:
     )
 
 
+def commute_minutes(conn: psycopg.Connection, listing_id: str) -> dict[str, int | None]:
+    return {r["dest_key"]: r["minutes"] for r in conn.execute(
+        "select dest_key, minutes from commutes where listing_id = %s", (listing_id,))}
+
+
+def commutes_for(conn: psycopg.Connection, listing_ids: list[str]) -> dict[str, dict[str, dict]]:
+    """listing id -> dest key -> {"minutes", "summary"}."""
+    out: dict[str, dict[str, dict]] = {}
+    for r in conn.execute("select listing_id, dest_key, minutes, summary from commutes where listing_id = any(%s)",
+                          (listing_ids,)):
+        out.setdefault(r["listing_id"], {})[r["dest_key"]] = {"minutes": r["minutes"], "summary": r["summary"]}
+    return out
+
+
+def save_commute(conn: psycopg.Connection, listing_id: str, dest_key: str, minutes: int | None,
+                 summary: str | None) -> None:
+    conn.execute(
+        """insert into commutes (listing_id, dest_key, minutes, summary) values (%s, %s, %s, %s)
+           on conflict (listing_id, dest_key) do update set minutes = excluded.minutes,
+               summary = excluded.summary, computed_at = now()""",
+        (listing_id, dest_key, minutes, summary),
+    )
+
+
+def matches_missing_commutes(conn: psycopg.Connection, profile_id: int, dest_keys: list[str]) -> list[dict]:
+    """Listing rows (newest match first) matched to the profile, located, not hidden, lacking any of dest_keys."""
+    return list(conn.execute(
+        """select l.* from matches m join listings l on l.id = m.listing_id
+           where m.profile_id = %(p)s and m.state <> 'hidden' and l.lat is not null and l.lng is not null
+             and exists (select 1 from unnest(%(keys)s::text[]) k(key)
+                         where not exists (select 1 from commutes c where c.listing_id = l.id and c.dest_key = k.key))
+           order by m.matched_at desc""",
+        {"p": profile_id, "keys": dest_keys},
+    ))
+
+
 def active_profiles(conn: psycopg.Connection) -> list[dict]:
     return list(conn.execute("select id, name, email, criteria from profiles where active order by id"))
 

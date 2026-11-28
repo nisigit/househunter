@@ -73,9 +73,20 @@ create table if not exists runs (
     error        text
 );
 
+-- Public transport time from a listing to a profile's place (see househunter/commute.py), looked up once.
+create table if not exists commutes (
+    listing_id   text not null references listings (id) on delete cascade,
+    dest_key     text not null,              -- "<lat>,<lng>@<HH:MM arrive by>"
+    minutes      integer,                    -- null: TfL found no route
+    summary      text,                       -- e.g. "Windrush line, District line"
+    computed_at  timestamptz not null default now(),
+    primary key (listing_id, dest_key)
+);
+
 -- Supabase serves the public schema over its Data API to anyone holding the project's anon key.
 -- RLS with no policies closes that door; the worker connects as the table owner, which bypasses RLS.
 alter table listings enable row level security;
 alter table profiles enable row level security;
 alter table matches enable row level security;
 alter table runs enable row level security;
+alter table commutes enable row level security;

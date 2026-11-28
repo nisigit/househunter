@@ -26,6 +26,7 @@ jobs:
       - run: uv run python -m househunter.run
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TFL_APP_KEY: ${{ secrets.TFL_APP_KEY }}   # optional: raises TfL's rate limit for commute lookups
       # Runs even if one source failed, so matches from the others still go out.
       - if: success() || failure()
         run: uv run python -m househunter.digest

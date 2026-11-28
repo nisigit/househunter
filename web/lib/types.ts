@@ -9,6 +9,14 @@ export type Area = {
   label?: string
 }
 
+export type Destination = {
+  label: string
+  lat: number
+  lng: number
+  max_minutes?: number
+  arrive_by?: string
+}
+
 export type Criteria = {
   kinds: ('whole' | 'room')[]
   min_price_pcm?: number
@@ -22,6 +30,7 @@ export type Criteria = {
   max_station_m?: number
   station_modes?: string[]
   available_by?: string
+  commutes?: Destination[]
 }
 
 export type Profile = { id: number; name: string; criteria: Criteria; toReview: number }
@@ -57,4 +66,5 @@ export type Item = {
   stationName: string | null
   stationModes: string[] | null
   stationM: number | null
+  commutes: Record<string, { minutes: number | null; summary: string | null }> // by destKey()
 }

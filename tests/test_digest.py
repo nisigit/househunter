@@ -52,7 +52,7 @@ def conn():
     if not URL:
         pytest.skip("TEST_DATABASE_URL not set")
     c = db.connect(URL)
-    c.execute("drop table if exists matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     yield c
     c.close()
@@ -99,3 +99,14 @@ def test_preview_marks_nothing(conn):
     seed(conn, 2)
     digest.send_digests(conn, "x@example.invalid", lambda m: None, TODAY, mark=False)
     assert conn.execute("select count(*) from matches where notified_at is null").fetchone()["count"] == 2
+
+
+def test_commute_lines_follow_profile_places():
+    from househunter.commute import Destination
+    work, gym = Destination("Work", 51.5133, -0.089, 40), Destination("Gym", 51.5, -0.1)
+    c = Criteria(commutes=[work, gym])
+    it = Item(flat(), [], None, None, {work.key: {"minutes": 32, "summary": "Windrush line, District line"},
+                                       gym.key: {"minutes": None, "summary": None}})
+    text = render_text("Flats", [it], c, more=0, today=TODAY)
+    assert "Work: 32 min by Windrush line, District line" in text
+    assert "Gym: no public transport route found" in text

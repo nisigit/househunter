@@ -11,7 +11,7 @@ import logging
 import os
 import smtplib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -36,6 +36,7 @@ UNVERIFIED = {
     "bedrooms": "bedrooms unknown",
     "area": "exact location unknown",
     "station": "station distance unknown",
+    "commute": "commute time not checked yet",
 }
 
 
@@ -45,6 +46,7 @@ class Item:
     unverified: list[str]
     station_name: str | None
     station_m: int | None
+    commutes: dict[str, dict] = field(default_factory=dict)  # Destination.key -> {"minutes", "summary"}
 
 
 def pending(conn, profile_id: int) -> list[Item]:
@@ -54,7 +56,10 @@ def pending(conn, profile_id: int) -> list[Item]:
            order by m.matched_at, l.price_pcm""",
         (profile_id,),
     )
-    return [Item(db.listing_from_row(r), r["unverified"], r["station_name"], r["station_m"]) for r in rows]
+    rows = list(rows)
+    commutes = db.commutes_for(conn, [r["id"] for r in rows])
+    return [Item(db.listing_from_row(r), r["unverified"], r["station_name"], r["station_m"], commutes.get(r["id"], {}))
+            for r in rows]
 
 
 def mark_sent(conn, profile_id: int, listing_ids: list[str]) -> None:
@@ -101,6 +106,20 @@ def station_line(item: Item) -> str | None:
     return f"{item.station_name} · {item.station_m}m, ~{walk} min walk"
 
 
+def commute_lines(item: Item, c: Criteria) -> list[str]:
+    """'Work: 32 min by Windrush line, District line' for each of the profile's places with a known time."""
+    out = []
+    for d in c.commutes:
+        info = item.commutes.get(d.key)
+        if not info:
+            continue
+        if info["minutes"] is None:
+            out.append(f"{d.label}: no public transport route found")
+        else:
+            out.append(f"{d.label}: {info['minutes']} min by {info['summary']}")
+    return out
+
+
 def facts(lst: Listing, today: date) -> list[str]:
     out = []
     if lst.kind == "room":
@@ -127,7 +146,7 @@ def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, to
     for it in items:
         lst = it.listing
         lines += [f"{price_line(lst)} · {what(lst, c)}", lst.title]
-        lines += [x for x in [lst.address, station_line(it)] if x]
+        lines += [x for x in [lst.address, station_line(it)] if x] + commute_lines(it, c)
         extra = facts(lst, today) + [UNVERIFIED.get(u, u) for u in it.unverified]
         if extra:
             lines.append(" · ".join(extra))
@@ -145,6 +164,7 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
                f'style="display:block;width:160px;height:120px;object-fit:cover;border-radius:6px"></a>'
                if lst.image_url and lst.image_url.startswith("https://") else "")
         details = [escape(x) for x in [lst.address, station_line(it)] if x]
+        details += [f'<b style="color:#1a1a1a;font-weight:600">{escape(x)}</b>' for x in commute_lines(it, c)]
         extra = " · ".join(escape(x) for x in facts(lst, today))
         warn = " · ".join(escape(UNVERIFIED.get(u, u)) for u in it.unverified)
         cards.append(f"""

@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import httpx
 from psycopg.types.json import Jsonb
 
 from househunter import db
@@ -91,6 +92,55 @@ def parse_modes(raw: str) -> list[str]:
     return modes
 
 
+POSTCODE = re.compile(r"^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$")
+
+
+def locate(raw: str) -> tuple[float, float, str]:
+    """A full postcode (looked up on postcodes.io) or a TfL station name -> (lat, lng, display name)."""
+    text = raw.strip()
+    if POSTCODE.match(text.upper()):
+        try:
+            r = httpx.get(f"https://api.postcodes.io/postcodes/{text.replace(' ', '')}", timeout=15)
+        except httpx.HTTPError:
+            raise ValueError("couldn't reach postcodes.io; try a station name instead")
+        if r.status_code == 404:
+            raise ValueError(f"'{text}' isn't a known postcode")
+        res = r.json()["result"]
+        return res["latitude"], res["longitude"], res["postcode"]
+    st = find_station(text)
+    return st["lat"], st["lng"], st["name"]
+
+
+def hhmm(raw: str) -> str:
+    m = re.fullmatch(r"(\d{1,2})[:.]?(\d{2})", raw.strip())
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        raise ValueError("use 24-hour time, e.g. 09:00")
+    return f"{int(m[1]):02d}:{m[2]}"
+
+
+def prompt_commutes(old: list[dict]) -> list[dict]:
+    print("\n  Places you travel to (work, college, a friend's…). TfL checks the public transport time from")
+    print("  each match, for arriving by your chosen time on a weekday.")
+    if old:
+        for d in old:
+            limit = f"max {d['max_minutes']} min" if d.get("max_minutes") else "shown only"
+            print(f"    current: {d['label']}, arrive by {d.get('arrive_by', '09:00')}, {limit}")
+        if yes("Keep these places?", True):
+            return old
+    out = []
+    while True:
+        label = ask("Place name, e.g. 'Work'", optional=True)
+        if not label:
+            return out
+        lat, lng, where = ask("Its postcode or nearest station", cast=locate)
+        print(f"    found: {where}")
+        max_minutes = ask("Max journey time in minutes (Enter = just show the time)", cast=int, optional=True)
+        arrive_by = ask("Arrive by (24-hour)", "09:00", hhmm)
+        out.append({"label": label, "lat": round(lat, 6), "lng": round(lng, 6), "max_minutes": max_minutes,
+                    "arrive_by": arrive_by})
+        print("    added. Another place, or Enter to finish:")
+
+
 def kinds_of(raw: str) -> list[str]:
     choice = {"room": ["room"], "whole": ["whole"], "both": ["whole", "room"]}.get(raw.lower())
     if not choice:
@@ -147,6 +197,7 @@ def prompt_profile(old: dict, old_email: str | None) -> tuple[str | None, dict]:
     if c["max_station_m"]:
         c["station_modes"] = ask(f"Only count these modes ({', '.join(MODES)}; Enter = any)",
                                  ", ".join(old.get("station_modes") or []) or None, parse_modes, optional=True)
+    c["commutes"] = [{k: v for k, v in d.items() if v is not None} for d in prompt_commutes(old.get("commutes", []))]
     avail = ask("Must be available by (YYYY-MM-DD)", old.get("available_by"), date.fromisoformat, optional=True)
     c["available_by"] = avail.isoformat() if avail else None
 
@@ -171,6 +222,9 @@ def summarise(c: dict) -> list[str]:
         lines.append(f"station within {c['max_station_m']}m ({', '.join(c.get('station_modes', [])) or 'any mode'})")
     if "available_by" in c:
         lines.append(f"available by {c['available_by']}")
+    for d in c.get("commutes", []):
+        limit = f"at most {d['max_minutes']} min" if d.get("max_minutes") else "time shown, no limit"
+        lines.append(f"commute to {d['label']}: {limit}, arriving by {d.get('arrive_by', '09:00')}")
     return lines
 
 

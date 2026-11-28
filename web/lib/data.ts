@@ -19,7 +19,9 @@ export async function getItems(profileId: number): Promise<Item[]> {
            l.room_options as "roomOptions", l.ensuite, l.max_sharers as "maxSharers",
            l.bills_included as "billsIncluded", l.furnished, l.available_from::text as "availableFrom",
            l.image_url as "imageUrl", l.agent, l.station_name as "stationName", l.station_modes as "stationModes",
-           l.station_m as "stationM"
+           l.station_m as "stationM",
+           (select coalesce(jsonb_object_agg(c.dest_key, jsonb_build_object('minutes', c.minutes, 'summary', c.summary)), '{}')
+              from commutes c where c.listing_id = l.id) as commutes
     from matches m join listings l on l.id = m.listing_id
     where m.profile_id = ${profileId}
     order by m.matched_at desc

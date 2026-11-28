@@ -1,4 +1,4 @@
-import type { Criteria, Item, RoomOption } from './types'
+import type { Criteria, Destination, Item, RoomOption } from './types'
 
 export const money = (n: number) => `£${Math.round(n).toLocaleString('en-GB')}`
 
@@ -57,6 +57,7 @@ export const UNVERIFIED: Record<string, string> = {
   bedrooms: 'Bedrooms unknown',
   area: 'Exact location unknown',
   station: 'Station distance unknown',
+  commute: 'Commute time not checked yet',
 }
 
 export const SOURCES: Record<string, string> = {
@@ -69,4 +70,11 @@ export const MODE_COLOURS: Record<string, string> = {
 }
 export const MODE_NAMES: Record<string, string> = {
   tube: 'Underground', overground: 'Overground', dlr: 'DLR', 'elizabeth-line': 'Elizabeth line', tram: 'Tram',
+}
+
+/** Same cache key as Destination.key in househunter/commute.py. */
+export const destKey = (d: Destination) => `${d.lat.toFixed(5)},${d.lng.toFixed(5)}@${d.arrive_by ?? '09:00'}`
+
+export function commuteMinutes(item: Item, d: Destination): number | null {
+  return item.commutes[destKey(d)]?.minutes ?? null
 }

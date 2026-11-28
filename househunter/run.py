@@ -10,7 +10,10 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from datetime import date
+
 from househunter import db
+from househunter.commute import Planner, next_weekday
 from househunter.geo import nearest_station
 from househunter.http import Blocked, Client
 from househunter.matching import Criteria, coarse_match, match
@@ -84,8 +87,9 @@ def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 
         station, station_m = station_for(lst)
         if conn:
             db.upsert(conn, lst, station, station_m)
+        commutes = db.commute_minutes(conn, lst.id) if conn else {}
         for p in profiles:
-            m = match(lst, p.criteria, station_m)
+            m = match(lst, p.criteria, station_m, commutes)
             if m.ok:
                 matches.append((p, lst, m.unverified))
                 if conn and p.id is not None:
@@ -128,11 +132,49 @@ def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 
     return matches
 
 
+def refresh_commutes(conn, profiles: list[Profile], planner: Planner, budget: int = 120,
+                     today: date | None = None) -> int:
+    """Look up missing commute times for each profile's live matches, newest first, then re-check those
+    matches: a known time over the limit removes the match (unless the user already acted on it).
+    Returns the number of TfL lookups made."""
+    day = next_weekday(today or date.today())
+    used = 0
+    for p in profiles:
+        dests = p.criteria.commutes
+        if not dests or p.id is None:
+            continue
+        for row in db.matches_missing_commutes(conn, p.id, [d.key for d in dests]):
+            lst = db.listing_from_row(row)
+            cached = db.commute_minutes(conn, lst.id)
+            for d in dests:
+                if d.key in cached:
+                    continue
+                if used >= budget:
+                    log.info("commutes: budget of %d lookups used; the rest wait for the next run", budget)
+                    return used
+                try:
+                    c = planner.commute(lst.lat, lst.lng, d, day)
+                except Exception as e:  # one bad lookup shouldn't stop the rest
+                    log.warning("%s: commute lookup failed: %s", lst.id, type(e).__name__)
+                    used += 1
+                    continue
+                used += 1
+                db.save_commute(conn, lst.id, d.key, c.minutes if c else None, c.summary if c else None)
+                cached[d.key] = c.minutes if c else None
+            m = match(lst, p.criteria, row["station_m"], cached)
+            if m.ok:
+                db.record_match(conn, p.id, lst.id, m.unverified)
+            else:
+                db.remove_match(conn, p.id, lst.id)
+    return used
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sources", nargs="+", default=list(SOURCES), choices=list(SOURCES))
     ap.add_argument("--max-pages", type=int, default=5)
     ap.add_argument("--max-details", type=int, default=40)
+    ap.add_argument("--max-commutes", type=int, default=120, help="TfL journey lookups per run")
     ap.add_argument("--dry-run", action="store_true", help="no database; print matches")
     ap.add_argument("--criteria", type=Path, help="JSON criteria file (dry runs)")
     args = ap.parse_args()
@@ -157,8 +199,16 @@ def main() -> None:
                 flag = f"  [unverified: {', '.join(unverified)}]" if unverified else ""
                 print(f"{lst.source:9} £{lst.price_pcm:>5} {lst.kind:5} {lst.outcode or '?':5} {lst.title[:60]}{flag}\n"
                       f"          {lst.url}")
+    if conn and any(p.criteria.commutes for p in profiles):
+        planner = Planner()
+        try:
+            refresh_commutes(conn, profiles, planner, args.max_commutes)
+        except Exception as e:  # type only: request URLs carry destination coordinates, and logs are public
+            log.error("commutes failed: %s", type(e).__name__)
+            failed = True
+        log.info("commutes: lookups=%d", planner.requests_made)
     if conn:
-        failed = any(r["error"] for r in conn.execute(
+        failed = failed or any(r["error"] for r in conn.execute(
             "select error from runs where started_at > now() - interval '30 minutes'"))
     raise SystemExit(1 if failed else 0)
 
