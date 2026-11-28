@@ -1,0 +1,17 @@
+name: probe
+
+# Phase 0: check whether each source is reachable from GitHub-hosted runner IPs.
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Runner egress
+        run: curl -s https://ipinfo.io/json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("org"), d.get("country"), d.get("region"))'
+      - name: Probe sources
+        run: uv run python spikes/probe.py
