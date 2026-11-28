@@ -1,0 +1,3752 @@
+[
+{
+"name": "Abbey Road",
+"lat": 51.531926,
+"lng": 0.003737,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Abbey Wood",
+"lat": 51.491284,
+"lng": 0.121087,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Acton Central",
+"lat": 51.508716,
+"lng": -0.262971,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Acton Main Line",
+"lat": 51.51718,
+"lng": -0.266756,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Acton Town",
+"lat": 51.503057,
+"lng": -0.280462,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Addington Village",
+"lat": 51.356241,
+"lng": -0.032694,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Addiscombe",
+"lat": 51.37981,
+"lng": -0.073242,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Aldgate",
+"lat": 51.514246,
+"lng": -0.075689,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Aldgate East",
+"lat": 51.515037,
+"lng": -0.072384,
+"modes": [
+"tube"
+]
+},
+{
+"name": "All Saints",
+"lat": 51.511,
+"lng": -0.013135,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Alperton",
+"lat": 51.540627,
+"lng": -0.29961,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Amersham",
+"lat": 51.674126,
+"lng": -0.607714,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ampere Way",
+"lat": 51.38222,
+"lng": -0.12386,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Anerley",
+"lat": 51.412153,
+"lng": -0.065886,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Angel",
+"lat": 51.531788,
+"lng": -0.105919,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Archway",
+"lat": 51.565478,
+"lng": -0.134819,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Arena",
+"lat": 51.391525,
+"lng": -0.058347,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Arnos Grove",
+"lat": 51.616446,
+"lng": -0.133062,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Arsenal",
+"lat": 51.558655,
+"lng": -0.107457,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Avenue Road",
+"lat": 51.4068,
+"lng": -0.049476,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Baker Street",
+"lat": 51.522883,
+"lng": -0.15713,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Balham",
+"lat": 51.443288,
+"lng": -0.152997,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bank",
+"lat": 51.51225,
+"lng": -0.087792,
+"modes": [
+"dlr",
+"tube"
+]
+},
+{
+"name": "Barbican",
+"lat": 51.520275,
+"lng": -0.097993,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Barking",
+"lat": 51.539321,
+"lng": 0.081053,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Barking Riverside",
+"lat": 51.51953,
+"lng": 0.11596,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Barkingside",
+"lat": 51.585689,
+"lng": 0.088585,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Barons Court",
+"lat": 51.490311,
+"lng": -0.213427,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Battersea Power",
+"lat": 51.479932,
+"lng": -0.142142,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bayswater",
+"lat": 51.512284,
+"lng": -0.187938,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Beckenham Junction",
+"lat": 51.41073,
+"lng": -0.026401,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Beckenham Road",
+"lat": 51.409532,
+"lng": -0.043421,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Beckton",
+"lat": 51.514362,
+"lng": 0.061453,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Beckton Park",
+"lat": 51.508793,
+"lng": 0.054932,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Becontree",
+"lat": 51.540331,
+"lng": 0.127016,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Beddington Lane",
+"lat": 51.389242,
+"lng": -0.142167,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Belgrave Walk",
+"lat": 51.4011,
+"lng": -0.17774,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Belsize Park",
+"lat": 51.550529,
+"lng": -0.164783,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bermondsey",
+"lat": 51.49775,
+"lng": -0.063993,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bethnal Green",
+"lat": 51.527222,
+"lng": -0.055506,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bethnal Green",
+"lat": 51.523917,
+"lng": -0.059568,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Birkbeck",
+"lat": 51.403767,
+"lng": -0.055787,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Blackfriars",
+"lat": 51.511581,
+"lng": -0.103659,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Blackhorse Lane",
+"lat": 51.384757,
+"lng": -0.070562,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Blackhorse Road",
+"lat": 51.586919,
+"lng": -0.04115,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Blackwall",
+"lat": 51.507991,
+"lng": -0.006969,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Bond Street",
+"lat": 51.514304,
+"lng": -0.149723,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Borough",
+"lat": 51.501199,
+"lng": -0.09337,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Boston Manor",
+"lat": 51.495635,
+"lng": -0.324939,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bounds Green",
+"lat": 51.607034,
+"lng": -0.124235,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bow Church",
+"lat": 51.527858,
+"lng": -0.020936,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Bow Road",
+"lat": 51.52694,
+"lng": -0.025128,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Brent Cross",
+"lat": 51.57665,
+"lng": -0.213622,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Brentwood",
+"lat": 51.613605,
+"lng": 0.299586,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Brixton",
+"lat": 51.462618,
+"lng": -0.114888,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Brockley",
+"lat": 51.464649,
+"lng": -0.037537,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Bromley-by-Bow",
+"lat": 51.524839,
+"lng": -0.011538,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Brondesbury",
+"lat": 51.545166,
+"lng": -0.202309,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Brondesbury Park",
+"lat": 51.540734,
+"lng": -0.210054,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Bruce Grove",
+"lat": 51.593959,
+"lng": -0.069867,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Buckhurst Hill",
+"lat": 51.626605,
+"lng": 0.046757,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Burnham (Berks)",
+"lat": 51.523506,
+"lng": -0.646374,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Burnt Oak",
+"lat": 51.602774,
+"lng": -0.264048,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Bush Hill Park",
+"lat": 51.641519,
+"lng": -0.069221,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Bushey",
+"lat": 51.645582,
+"lng": -0.384749,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Caledonian Road",
+"lat": 51.548519,
+"lng": -0.118493,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Caledonian Road & Barnsbury",
+"lat": 51.543041,
+"lng": -0.116729,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Cambridge Heath",
+"lat": 51.531973,
+"lng": -0.057279,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Camden Road",
+"lat": 51.541791,
+"lng": -0.138701,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Camden Town",
+"lat": 51.539292,
+"lng": -0.14274,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Canada Water",
+"lat": 51.497931,
+"lng": -0.049405,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Canary Wharf",
+"lat": 51.503488,
+"lng": -0.018246,
+"modes": [
+"dlr",
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Canning Town",
+"lat": 51.513584,
+"lng": 0.008322,
+"modes": [
+"dlr",
+"tube"
+]
+},
+{
+"name": "Cannon Street",
+"lat": 51.51151,
+"lng": -0.090432,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Canonbury",
+"lat": 51.548732,
+"lng": -0.092191,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Canons Park",
+"lat": 51.607701,
+"lng": -0.294693,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Carpenders Park",
+"lat": 51.628351,
+"lng": -0.385939,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Centrale",
+"lat": 51.375769,
+"lng": -0.103917,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Chadwell Heath",
+"lat": 51.568039,
+"lng": 0.128958,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Chalfont & Latimer",
+"lat": 51.667985,
+"lng": -0.560689,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Chalk Farm",
+"lat": 51.544118,
+"lng": -0.153388,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Chancery Lane",
+"lat": 51.518247,
+"lng": -0.111583,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Charing Cross",
+"lat": 51.50741,
+"lng": -0.127277,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Chesham",
+"lat": 51.705208,
+"lng": -0.611247,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Cheshunt",
+"lat": 51.702876,
+"lng": -0.02396,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Chigwell",
+"lat": 51.617916,
+"lng": 0.075041,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Chingford",
+"lat": 51.633087,
+"lng": 0.009897,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Chiswick Park",
+"lat": 51.494627,
+"lng": -0.267972,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Chorleywood",
+"lat": 51.654358,
+"lng": -0.518461,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Church Street",
+"lat": 51.373708,
+"lng": -0.104361,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Clapham Common",
+"lat": 51.461742,
+"lng": -0.138317,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Clapham High Street",
+"lat": 51.465481,
+"lng": -0.132522,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Clapham Junction",
+"lat": 51.464187,
+"lng": -0.170221,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Clapham North",
+"lat": 51.465135,
+"lng": -0.130016,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Clapham South",
+"lat": 51.452654,
+"lng": -0.147582,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Clapton",
+"lat": 51.561644,
+"lng": -0.057025,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Cockfosters",
+"lat": 51.65152,
+"lng": -0.149171,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Colindale",
+"lat": 51.595424,
+"lng": -0.249919,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Colliers Wood",
+"lat": 51.41816,
+"lng": -0.178086,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Coombe Lane",
+"lat": 51.359791,
+"lng": -0.05956,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Covent Garden",
+"lat": 51.513093,
+"lng": -0.124436,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Crossharbour",
+"lat": 51.495728,
+"lng": -0.014606,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Crouch Hill",
+"lat": 51.571302,
+"lng": -0.117149,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Croxley",
+"lat": 51.647044,
+"lng": -0.441718,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Crystal Palace",
+"lat": 51.418109,
+"lng": -0.07261,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Custom House",
+"lat": 51.509436,
+"lng": 0.027681,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Custom House (for ExCel)",
+"lat": 51.509716,
+"lng": 0.026699,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Cutty Sark (for Maritime Greenwich)",
+"lat": 51.481671,
+"lng": -0.01081,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Cyprus",
+"lat": 51.508473,
+"lng": 0.063925,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Dagenham East",
+"lat": 51.544096,
+"lng": 0.166017,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Dagenham Heathway",
+"lat": 51.541639,
+"lng": 0.147527,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Dalston Junction",
+"lat": 51.546116,
+"lng": -0.075137,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Dalston Kingsland",
+"lat": 51.548148,
+"lng": -0.075701,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Debden",
+"lat": 51.645386,
+"lng": 0.083782,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Denmark Hill",
+"lat": 51.468203,
+"lng": -0.089361,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Deptford Bridge",
+"lat": 51.474215,
+"lng": -0.022438,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Devons Road",
+"lat": 51.522667,
+"lng": -0.017615,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Dollis Hill",
+"lat": 51.551955,
+"lng": -0.239068,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Dundonald Road",
+"lat": 51.417555,
+"lng": -0.207679,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Ealing Broadway",
+"lat": 51.515017,
+"lng": -0.301457,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Ealing Common",
+"lat": 51.51014,
+"lng": -0.288265,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Earl's Court",
+"lat": 51.492063,
+"lng": -0.193378,
+"modes": [
+"tube"
+]
+},
+{
+"name": "East Acton",
+"lat": 51.516612,
+"lng": -0.247248,
+"modes": [
+"tube"
+]
+},
+{
+"name": "East Croydon",
+"lat": 51.374863,
+"lng": -0.092416,
+"modes": [
+"tram"
+]
+},
+{
+"name": "East Finchley",
+"lat": 51.587131,
+"lng": -0.165012,
+"modes": [
+"tube"
+]
+},
+{
+"name": "East Ham",
+"lat": 51.538948,
+"lng": 0.051186,
+"modes": [
+"tube"
+]
+},
+{
+"name": "East India",
+"lat": 51.509359,
+"lng": -0.002326,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "East Putney",
+"lat": 51.459205,
+"lng": -0.211,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Eastcote",
+"lat": 51.576506,
+"lng": -0.397373,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Edgware",
+"lat": 51.613653,
+"lng": -0.274928,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Edgware Road",
+"lat": 51.519858,
+"lng": -0.167832,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Edgware Road (Bakerloo)",
+"lat": 51.520299,
+"lng": -0.17015,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Edmonton Green",
+"lat": 51.624929,
+"lng": -0.061112,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Elephant & Castle",
+"lat": 51.494536,
+"lng": -0.100606,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Elm Park",
+"lat": 51.549775,
+"lng": 0.19864,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Elmers End",
+"lat": 51.398474,
+"lng": -0.049557,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Elverson Road",
+"lat": 51.469074,
+"lng": -0.016728,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Embankment",
+"lat": 51.507058,
+"lng": -0.122666,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Emerson Park",
+"lat": 51.568642,
+"lng": 0.220113,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Enfield Town",
+"lat": 51.652026,
+"lng": -0.079328,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Epping",
+"lat": 51.69368,
+"lng": 0.113767,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Euston",
+"lat": 51.528089,
+"lng": -0.132066,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Euston Square",
+"lat": 51.525604,
+"lng": -0.135829,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Fairlop",
+"lat": 51.595618,
+"lng": 0.091004,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Farringdon",
+"lat": 51.520252,
+"lng": -0.104913,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Fieldway",
+"lat": 51.351305,
+"lng": -0.024245,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Finchley Central",
+"lat": 51.600921,
+"lng": -0.192527,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Finchley Road",
+"lat": 51.546825,
+"lng": -0.179845,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Finchley Road & Frognal",
+"lat": 51.550266,
+"lng": -0.183141,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Finsbury Park",
+"lat": 51.564158,
+"lng": -0.106825,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Forest Gate",
+"lat": 51.549432,
+"lng": 0.024353,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Forest Hill",
+"lat": 51.43928,
+"lng": -0.053157,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Fulham Broadway",
+"lat": 51.480081,
+"lng": -0.195422,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Gallions Reach",
+"lat": 51.508941,
+"lng": 0.071555,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Gants Hill",
+"lat": 51.576544,
+"lng": 0.066185,
+"modes": [
+"tube"
+]
+},
+{
+"name": "George Street",
+"lat": 51.373977,
+"lng": -0.098746,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Gidea Park",
+"lat": 51.581904,
+"lng": 0.205964,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Gloucester Road",
+"lat": 51.494316,
+"lng": -0.182658,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Golders Green",
+"lat": 51.572259,
+"lng": -0.194039,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Goldhawk Road",
+"lat": 51.502005,
+"lng": -0.226715,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Goodge Street",
+"lat": 51.520599,
+"lng": -0.134361,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Goodmayes",
+"lat": 51.565579,
+"lng": 0.110807,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Gospel Oak",
+"lat": 51.555335,
+"lng": -0.15077,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Grange Hill",
+"lat": 51.613378,
+"lng": 0.092066,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Gravel Hill",
+"lat": 51.354545,
+"lng": -0.04315,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Great Portland Street",
+"lat": 51.52384,
+"lng": -0.144262,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Green Park",
+"lat": 51.506947,
+"lng": -0.142787,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Greenford",
+"lat": 51.542424,
+"lng": -0.34605,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Greenwich",
+"lat": 51.478087,
+"lng": -0.013673,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Gunnersbury",
+"lat": 51.491803,
+"lng": -0.275267,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Hackney Central",
+"lat": 51.547105,
+"lng": -0.056058,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hackney Downs",
+"lat": 51.548757,
+"lng": -0.060819,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hackney Wick",
+"lat": 51.54341,
+"lng": -0.02492,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Haggerston",
+"lat": 51.538705,
+"lng": -0.075666,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hainault",
+"lat": 51.603659,
+"lng": 0.093482,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hammersmith",
+"lat": 51.49339,
+"lng": -0.22503,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hampstead",
+"lat": 51.556239,
+"lng": -0.177464,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hampstead Heath",
+"lat": 51.55521,
+"lng": -0.165705,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hanger Lane",
+"lat": 51.530177,
+"lng": -0.292704,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hanwell",
+"lat": 51.511835,
+"lng": -0.338583,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Harlesden",
+"lat": 51.53631,
+"lng": -0.257883,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Harold Wood",
+"lat": 51.592766,
+"lng": 0.233129,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Harringay Green Lanes",
+"lat": 51.577182,
+"lng": -0.098144,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Harrington Road",
+"lat": 51.399793,
+"lng": -0.060729,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Harrow & Wealdstone",
+"lat": 51.592268,
+"lng": -0.335217,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Harrow-on-the-Hill",
+"lat": 51.579195,
+"lng": -0.337225,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hatch End",
+"lat": 51.609417,
+"lng": -0.368601,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hatton Cross",
+"lat": 51.466747,
+"lng": -0.423191,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hayes & Harlington",
+"lat": 51.503096,
+"lng": -0.420683,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Headstone Lane",
+"lat": 51.602649,
+"lng": -0.35722,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Heathrow Terminal 4",
+"lat": 51.458524,
+"lng": -0.445771,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Heathrow Terminal 5",
+"lat": 51.470052,
+"lng": -0.49056,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Heathrow Terminals 2 & 3",
+"lat": 51.471235,
+"lng": -0.452265,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Hendon Central",
+"lat": 51.583301,
+"lng": -0.226424,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Heron Quays",
+"lat": 51.503379,
+"lng": -0.021421,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "High Barnet",
+"lat": 51.650541,
+"lng": -0.194298,
+"modes": [
+"tube"
+]
+},
+{
+"name": "High Street Kensington",
+"lat": 51.501055,
+"lng": -0.192792,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Highams Park",
+"lat": 51.60835,
+"lng": -0.000222,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Highbury & Islington",
+"lat": 51.54635,
+"lng": -0.103324,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Highgate",
+"lat": 51.577532,
+"lng": -0.145857,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hillingdon",
+"lat": 51.553715,
+"lng": -0.449828,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Holborn",
+"lat": 51.51758,
+"lng": -0.120475,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Holland Park",
+"lat": 51.507143,
+"lng": -0.205679,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Holloway Road",
+"lat": 51.552697,
+"lng": -0.113244,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Homerton",
+"lat": 51.547012,
+"lng": -0.04236,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Honor Oak Park",
+"lat": 51.449989,
+"lng": -0.045505,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hornchurch",
+"lat": 51.554093,
+"lng": 0.219116,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hounslow Central",
+"lat": 51.471295,
+"lng": -0.366578,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hounslow East",
+"lat": 51.473213,
+"lng": -0.356474,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hounslow West",
+"lat": 51.473469,
+"lng": -0.386544,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Hoxton",
+"lat": 51.531512,
+"lng": -0.075681,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Hyde Park Corner",
+"lat": 51.503035,
+"lng": -0.152441,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ickenham",
+"lat": 51.561992,
+"lng": -0.442001,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ilford",
+"lat": 51.559118,
+"lng": 0.06968,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Imperial Wharf",
+"lat": 51.474949,
+"lng": -0.182823,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Island Gardens",
+"lat": 51.487811,
+"lng": -0.010139,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Iver",
+"lat": 51.508503,
+"lng": -0.506726,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Kennington",
+"lat": 51.488337,
+"lng": -0.105963,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Kensal Green",
+"lat": 51.530539,
+"lng": -0.225016,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Kensal Rise",
+"lat": 51.534554,
+"lng": -0.219957,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Kensington (Olympia)",
+"lat": 51.497624,
+"lng": -0.210015,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Kentish Town",
+"lat": 51.550312,
+"lng": -0.140733,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Kentish Town West",
+"lat": 51.546548,
+"lng": -0.146655,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Kenton",
+"lat": 51.581756,
+"lng": -0.31691,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Kew Gardens",
+"lat": 51.477058,
+"lng": -0.285241,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Kilburn",
+"lat": 51.547183,
+"lng": -0.204248,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Kilburn High Road",
+"lat": 51.537277,
+"lng": -0.192237,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Kilburn Park",
+"lat": 51.534979,
+"lng": -0.194232,
+"modes": [
+"tube"
+]
+},
+{
+"name": "King George V",
+"lat": 51.502003,
+"lng": 0.062624,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "King Henry's Drive",
+"lat": 51.345082,
+"lng": -0.019975,
+"modes": [
+"tram"
+]
+},
+{
+"name": "King's Cross St. Pancras",
+"lat": 51.530663,
+"lng": -0.123194,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Kingsbury",
+"lat": 51.584845,
+"lng": -0.27879,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Knightsbridge",
+"lat": 51.501669,
+"lng": -0.160508,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ladbroke Grove",
+"lat": 51.517449,
+"lng": -0.210391,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Lambeth North",
+"lat": 51.498808,
+"lng": -0.112315,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Lancaster Gate",
+"lat": 51.511723,
+"lng": -0.175494,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Langdon Park",
+"lat": 51.515172,
+"lng": -0.01415,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Langley (Berks)",
+"lat": 51.508062,
+"lng": -0.541756,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Latimer Road",
+"lat": 51.513389,
+"lng": -0.217799,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Lebanon Road",
+"lat": 51.375201,
+"lng": -0.085002,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Leicester Square",
+"lat": 51.511386,
+"lng": -0.128426,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Lewisham",
+"lat": 51.464665,
+"lng": -0.012874,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Leyton",
+"lat": 51.556589,
+"lng": -0.005523,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Leyton Midland Road",
+"lat": 51.569725,
+"lng": -0.008051,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Leytonstone",
+"lat": 51.568324,
+"lng": 0.008194,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Leytonstone High Road",
+"lat": 51.563554,
+"lng": 0.008416,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Limehouse",
+"lat": 51.512393,
+"lng": -0.039809,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Liverpool Street",
+"lat": 51.517372,
+"lng": -0.083182,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Lloyd Park",
+"lat": 51.364278,
+"lng": -0.080775,
+"modes": [
+"tram"
+]
+},
+{
+"name": "London Bridge",
+"lat": 51.505721,
+"lng": -0.088873,
+"modes": [
+"tube"
+]
+},
+{
+"name": "London City Airport",
+"lat": 51.503416,
+"lng": 0.048739,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "London Euston",
+"lat": 51.528136,
+"lng": -0.133924,
+"modes": [
+"overground"
+]
+},
+{
+"name": "London Fields",
+"lat": 51.541153,
+"lng": -0.057753,
+"modes": [
+"overground"
+]
+},
+{
+"name": "London Liverpool Street",
+"lat": 51.517991,
+"lng": -0.081426,
+"modes": [
+"elizabeth-line",
+"overground"
+]
+},
+{
+"name": "London Paddington",
+"lat": 51.515996,
+"lng": -0.176174,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Loughton",
+"lat": 51.641443,
+"lng": 0.055476,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Maida Vale",
+"lat": 51.529777,
+"lng": -0.185758,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Maidenhead",
+"lat": 51.518669,
+"lng": -0.72266,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Manor House",
+"lat": 51.570738,
+"lng": -0.096118,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Manor Park",
+"lat": 51.552477,
+"lng": 0.046342,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Mansion House",
+"lat": 51.512117,
+"lng": -0.094009,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Marble Arch",
+"lat": 51.513424,
+"lng": -0.158953,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Maryland",
+"lat": 51.546081,
+"lng": 0.005815,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Marylebone",
+"lat": 51.522322,
+"lng": -0.163207,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Merton Park",
+"lat": 51.413589,
+"lng": -0.201219,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Mile End",
+"lat": 51.525122,
+"lng": -0.03364,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Mill Hill East",
+"lat": 51.608229,
+"lng": -0.209986,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Mitcham",
+"lat": 51.39749,
+"lng": -0.1709,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Mitcham Junction",
+"lat": 51.392868,
+"lng": -0.158263,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Monument",
+"lat": 51.5107,
+"lng": -0.085969,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Moor Park",
+"lat": 51.629845,
+"lng": -0.432454,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Moorgate",
+"lat": 51.518176,
+"lng": -0.088322,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Morden",
+"lat": 51.402142,
+"lng": -0.194839,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Morden Road",
+"lat": 51.408874,
+"lng": -0.192834,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Mornington Crescent",
+"lat": 51.534679,
+"lng": -0.138789,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Mudchute",
+"lat": 51.490704,
+"lng": -0.014738,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Neasden",
+"lat": 51.553986,
+"lng": -0.249837,
+"modes": [
+"tube"
+]
+},
+{
+"name": "New Addington",
+"lat": 51.342593,
+"lng": -0.017412,
+"modes": [
+"tram"
+]
+},
+{
+"name": "New Cross",
+"lat": 51.476344,
+"lng": -0.032441,
+"modes": [
+"overground"
+]
+},
+{
+"name": "New Cross Gate",
+"lat": 51.475128,
+"lng": -0.040399,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Newbury Park",
+"lat": 51.575726,
+"lng": 0.090004,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Nine Elms",
+"lat": 51.479912,
+"lng": -0.128476,
+"modes": [
+"tube"
+]
+},
+{
+"name": "North Acton",
+"lat": 51.523524,
+"lng": -0.259755,
+"modes": [
+"tube"
+]
+},
+{
+"name": "North Ealing",
+"lat": 51.517505,
+"lng": -0.288868,
+"modes": [
+"tube"
+]
+},
+{
+"name": "North Greenwich",
+"lat": 51.50047,
+"lng": 0.004287,
+"modes": [
+"tube"
+]
+},
+{
+"name": "North Harrow",
+"lat": 51.584872,
+"lng": -0.362408,
+"modes": [
+"tube"
+]
+},
+{
+"name": "North Wembley",
+"lat": 51.562551,
+"lng": -0.304,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Northfields",
+"lat": 51.499319,
+"lng": -0.314719,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Northolt",
+"lat": 51.548236,
+"lng": -0.368699,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Northwick Park",
+"lat": 51.578481,
+"lng": -0.318056,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Northwood",
+"lat": 51.611053,
+"lng": -0.423829,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Northwood Hills",
+"lat": 51.600572,
+"lng": -0.409464,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Norwood Junction",
+"lat": 51.397019,
+"lng": -0.075221,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Notting Hill Gate",
+"lat": 51.509128,
+"lng": -0.196104,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Oakwood",
+"lat": 51.647726,
+"lng": -0.132182,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Old Street",
+"lat": 51.525864,
+"lng": -0.08777,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Osterley",
+"lat": 51.481274,
+"lng": -0.352224,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Oval",
+"lat": 51.48185,
+"lng": -0.112439,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Oxford Circus",
+"lat": 51.515224,
+"lng": -0.141903,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Paddington",
+"lat": 51.516581,
+"lng": -0.175689,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Park Royal",
+"lat": 51.527123,
+"lng": -0.284341,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Parsons Green",
+"lat": 51.475277,
+"lng": -0.20117,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Peckham Rye",
+"lat": 51.470034,
+"lng": -0.069414,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Penge West",
+"lat": 51.417555,
+"lng": -0.06084,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Perivale",
+"lat": 51.536717,
+"lng": -0.323446,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Phipps Bridge",
+"lat": 51.403979,
+"lng": -0.18164,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Piccadilly Circus",
+"lat": 51.51005,
+"lng": -0.133798,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Pimlico",
+"lat": 51.489097,
+"lng": -0.133761,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Pinner",
+"lat": 51.592901,
+"lng": -0.381161,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Plaistow",
+"lat": 51.531341,
+"lng": 0.017451,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Pontoon Dock",
+"lat": 51.502212,
+"lng": 0.032115,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Poplar",
+"lat": 51.507744,
+"lng": -0.017384,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Preston Road",
+"lat": 51.571972,
+"lng": -0.295107,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Prince Regent",
+"lat": 51.509263,
+"lng": 0.034158,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Pudding Mill Lane",
+"lat": 51.534302,
+"lng": -0.012755,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Putney Bridge",
+"lat": 51.468262,
+"lng": -0.208731,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Queen's Park",
+"lat": 51.534158,
+"lng": -0.204574,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Queens Park",
+"lat": 51.533966,
+"lng": -0.204985,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Queens Road Peckham",
+"lat": 51.473566,
+"lng": -0.057313,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Queensbury",
+"lat": 51.594188,
+"lng": -0.286219,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Queensway",
+"lat": 51.510312,
+"lng": -0.187152,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ravenscourt Park",
+"lat": 51.494122,
+"lng": -0.235881,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Rayners Lane",
+"lat": 51.575147,
+"lng": -0.371127,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Reading",
+"lat": 51.458786,
+"lng": -0.971863,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Rectory Road",
+"lat": 51.558502,
+"lng": -0.068267,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Redbridge",
+"lat": 51.576243,
+"lng": 0.04536,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Reeves Corner",
+"lat": 51.375279,
+"lng": -0.106408,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Regent's Park",
+"lat": 51.523344,
+"lng": -0.146444,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Richmond",
+"lat": 51.463237,
+"lng": -0.301336,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Rickmansworth",
+"lat": 51.640207,
+"lng": -0.473703,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Roding Valley",
+"lat": 51.617199,
+"lng": 0.043647,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Romford",
+"lat": 51.574829,
+"lng": 0.183237,
+"modes": [
+"elizabeth-line",
+"overground"
+]
+},
+{
+"name": "Rotherhithe",
+"lat": 51.500817,
+"lng": -0.052048,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Royal Albert",
+"lat": 51.508357,
+"lng": 0.045935,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Royal Oak",
+"lat": 51.519113,
+"lng": -0.188748,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Royal Victoria",
+"lat": 51.509336,
+"lng": 0.018497,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Ruislip",
+"lat": 51.571354,
+"lng": -0.421898,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ruislip Gardens",
+"lat": 51.560736,
+"lng": -0.41071,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Ruislip Manor",
+"lat": 51.573202,
+"lng": -0.412973,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Russell Square",
+"lat": 51.523073,
+"lng": -0.124285,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Sandilands",
+"lat": 51.375024,
+"lng": -0.078041,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Seven Kings",
+"lat": 51.564026,
+"lng": 0.0971,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Seven Sisters",
+"lat": 51.58333,
+"lng": -0.072584,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Shadwell",
+"lat": 51.511284,
+"lng": -0.056934,
+"modes": [
+"dlr",
+"overground"
+]
+},
+{
+"name": "Shenfield",
+"lat": 51.630877,
+"lng": 0.329851,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Shepherd's Bush (Central)",
+"lat": 51.504376,
+"lng": -0.218813,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Shepherd's Bush Market",
+"lat": 51.505579,
+"lng": -0.226375,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Shepherds Bush",
+"lat": 51.505285,
+"lng": -0.217654,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Shoreditch High Street",
+"lat": 51.523375,
+"lng": -0.075246,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Silver Street",
+"lat": 51.614688,
+"lng": -0.06724,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Sloane Square",
+"lat": 51.49227,
+"lng": -0.156377,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Slough",
+"lat": 51.51188,
+"lng": -0.59151,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Snaresbrook",
+"lat": 51.580678,
+"lng": 0.02144,
+"modes": [
+"tube"
+]
+},
+{
+"name": "South Acton",
+"lat": 51.499695,
+"lng": -0.270157,
+"modes": [
+"overground"
+]
+},
+{
+"name": "South Ealing",
+"lat": 51.501003,
+"lng": -0.307424,
+"modes": [
+"tube"
+]
+},
+{
+"name": "South Hampstead",
+"lat": 51.541432,
+"lng": -0.178878,
+"modes": [
+"overground"
+]
+},
+{
+"name": "South Harrow",
+"lat": 51.564888,
+"lng": -0.352492,
+"modes": [
+"tube"
+]
+},
+{
+"name": "South Kensington",
+"lat": 51.494094,
+"lng": -0.174138,
+"modes": [
+"tube"
+]
+},
+{
+"name": "South Kenton",
+"lat": 51.570232,
+"lng": -0.308433,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "South Quay",
+"lat": 51.50005,
+"lng": -0.01597,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "South Ruislip",
+"lat": 51.556853,
+"lng": -0.398915,
+"modes": [
+"tube"
+]
+},
+{
+"name": "South Tottenham",
+"lat": 51.580372,
+"lng": -0.072103,
+"modes": [
+"overground"
+]
+},
+{
+"name": "South Wimbledon",
+"lat": 51.415309,
+"lng": -0.192005,
+"modes": [
+"tube"
+]
+},
+{
+"name": "South Woodford",
+"lat": 51.591907,
+"lng": 0.027338,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Southall",
+"lat": 51.505957,
+"lng": -0.37861,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Southbury",
+"lat": 51.648705,
+"lng": -0.052437,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Southfields",
+"lat": 51.445073,
+"lng": -0.206602,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Southgate",
+"lat": 51.632315,
+"lng": -0.127816,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Southwark",
+"lat": 51.50427,
+"lng": -0.105331,
+"modes": [
+"tube"
+]
+},
+{
+"name": "St James Street",
+"lat": 51.580981,
+"lng": -0.032918,
+"modes": [
+"overground"
+]
+},
+{
+"name": "St. James's Park",
+"lat": 51.499544,
+"lng": -0.133608,
+"modes": [
+"tube"
+]
+},
+{
+"name": "St. John's Wood",
+"lat": 51.534521,
+"lng": -0.173948,
+"modes": [
+"tube"
+]
+},
+{
+"name": "St. Paul's",
+"lat": 51.514936,
+"lng": -0.097567,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Stamford Brook",
+"lat": 51.494917,
+"lng": -0.245704,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Stamford Hill",
+"lat": 51.574467,
+"lng": -0.076682,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Stanmore",
+"lat": 51.619839,
+"lng": -0.303266,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Star Lane",
+"lat": 51.520786,
+"lng": 0.004156,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Stepney Green",
+"lat": 51.521858,
+"lng": -0.046596,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Stockwell",
+"lat": 51.472184,
+"lng": -0.122644,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Stoke Newington",
+"lat": 51.565233,
+"lng": -0.072887,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Stonebridge Park",
+"lat": 51.543959,
+"lng": -0.275892,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Stratford",
+"lat": 51.541806,
+"lng": -0.003458,
+"modes": [
+"dlr",
+"elizabeth-line",
+"overground",
+"tube"
+]
+},
+{
+"name": "Stratford High Street",
+"lat": 51.538196,
+"lng": -0.001078,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Stratford International",
+"lat": 51.545265,
+"lng": -0.009638,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Sudbury Hill",
+"lat": 51.556946,
+"lng": -0.336435,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Sudbury Town",
+"lat": 51.550815,
+"lng": -0.315745,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Surrey Quays",
+"lat": 51.493196,
+"lng": -0.047519,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Swiss Cottage",
+"lat": 51.543681,
+"lng": -0.174894,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Sydenham",
+"lat": 51.427248,
+"lng": -0.054244,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Taplow",
+"lat": 51.523562,
+"lng": -0.68137,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Temple",
+"lat": 51.511006,
+"lng": -0.11426,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Theobalds Grove",
+"lat": 51.692457,
+"lng": -0.034831,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Therapia Lane",
+"lat": 51.385697,
+"lng": -0.129045,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Theydon Bois",
+"lat": 51.671759,
+"lng": 0.103085,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Tooting Bec",
+"lat": 51.435678,
+"lng": -0.159736,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Tooting Broadway",
+"lat": 51.42763,
+"lng": -0.168374,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Tottenham Court Road",
+"lat": 51.516426,
+"lng": -0.13041,
+"modes": [
+"elizabeth-line",
+"tube"
+]
+},
+{
+"name": "Tottenham Hale",
+"lat": 51.588108,
+"lng": -0.060241,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Totteridge & Whetstone",
+"lat": 51.630597,
+"lng": -0.17921,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Tower Gateway",
+"lat": 51.510617,
+"lng": -0.074818,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Tower Hill",
+"lat": 51.509971,
+"lng": -0.076546,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Tufnell Park",
+"lat": 51.556822,
+"lng": -0.138433,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Turkey Street",
+"lat": 51.672628,
+"lng": -0.047217,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Turnham Green",
+"lat": 51.495148,
+"lng": -0.254555,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Turnpike Lane",
+"lat": 51.590272,
+"lng": -0.102953,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Twyford",
+"lat": 51.475534,
+"lng": -0.863293,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Upminster",
+"lat": 51.559063,
+"lng": 0.250882,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Upminster Bridge",
+"lat": 51.55856,
+"lng": 0.235809,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Upney",
+"lat": 51.538372,
+"lng": 0.10153,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Upper Holloway",
+"lat": 51.563631,
+"lng": -0.129513,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Upton Park",
+"lat": 51.53534,
+"lng": 0.035263,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Uxbridge",
+"lat": 51.546565,
+"lng": -0.477949,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Vauxhall",
+"lat": 51.485743,
+"lng": -0.124204,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Victoria",
+"lat": 51.496359,
+"lng": -0.143102,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Waddon Marsh",
+"lat": 51.377076,
+"lng": -0.118016,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Walthamstow Central",
+"lat": 51.582965,
+"lng": -0.019885,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Walthamstow Queens Road",
+"lat": 51.581503,
+"lng": -0.023846,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Wandle Park",
+"lat": 51.373403,
+"lng": -0.113282,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Wandsworth Road",
+"lat": 51.470216,
+"lng": -0.13852,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Wanstead",
+"lat": 51.575501,
+"lng": 0.028527,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Wanstead Park",
+"lat": 51.551693,
+"lng": 0.026213,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Wapping",
+"lat": 51.504388,
+"lng": -0.055931,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Warren Street",
+"lat": 51.524951,
+"lng": -0.138321,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Warwick Avenue",
+"lat": 51.523263,
+"lng": -0.183783,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Waterloo",
+"lat": 51.503299,
+"lng": -0.11478,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Watford",
+"lat": 51.657446,
+"lng": -0.417377,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Watford High Street",
+"lat": 51.652655,
+"lng": -0.391711,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Watford Junction",
+"lat": 51.663908,
+"lng": -0.395925,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Wellesley Road",
+"lat": 51.37537,
+"lng": -0.097554,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Wembley Central",
+"lat": 51.552304,
+"lng": -0.296852,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Wembley Park",
+"lat": 51.563198,
+"lng": -0.279262,
+"modes": [
+"tube"
+]
+},
+{
+"name": "West Acton",
+"lat": 51.518001,
+"lng": -0.28098,
+"modes": [
+"tube"
+]
+},
+{
+"name": "West Brompton",
+"lat": 51.487268,
+"lng": -0.195599,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "West Croydon",
+"lat": 51.378428,
+"lng": -0.102585,
+"modes": [
+"overground",
+"tram"
+]
+},
+{
+"name": "West Drayton",
+"lat": 51.510055,
+"lng": -0.472234,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "West Ealing",
+"lat": 51.513506,
+"lng": -0.320133,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "West Finchley",
+"lat": 51.609426,
+"lng": -0.188362,
+"modes": [
+"tube"
+]
+},
+{
+"name": "West Ham",
+"lat": 51.528136,
+"lng": 0.005055,
+"modes": [
+"dlr",
+"tube"
+]
+},
+{
+"name": "West Hampstead",
+"lat": 51.546638,
+"lng": -0.191059,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "West Harrow",
+"lat": 51.57971,
+"lng": -0.3534,
+"modes": [
+"tube"
+]
+},
+{
+"name": "West India Quay",
+"lat": 51.50703,
+"lng": -0.020311,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "West Kensington",
+"lat": 51.490459,
+"lng": -0.206636,
+"modes": [
+"tube"
+]
+},
+{
+"name": "West Ruislip",
+"lat": 51.569688,
+"lng": -0.437886,
+"modes": [
+"tube"
+]
+},
+{
+"name": "West Silvertown",
+"lat": 51.502838,
+"lng": 0.02246,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Westbourne Park",
+"lat": 51.52111,
+"lng": -0.201065,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Westferry",
+"lat": 51.509431,
+"lng": -0.02675,
+"modes": [
+"dlr"
+]
+},
+{
+"name": "Westminster",
+"lat": 51.50132,
+"lng": -0.124861,
+"modes": [
+"tube"
+]
+},
+{
+"name": "White City",
+"lat": 51.511959,
+"lng": -0.224297,
+"modes": [
+"tube"
+]
+},
+{
+"name": "White Hart Lane",
+"lat": 51.605037,
+"lng": -0.070914,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Whitechapel",
+"lat": 51.519518,
+"lng": -0.059971,
+"modes": [
+"elizabeth-line",
+"overground",
+"tube"
+]
+},
+{
+"name": "Willesden Green",
+"lat": 51.549146,
+"lng": -0.221537,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Willesden Junction",
+"lat": 51.532259,
+"lng": -0.244283,
+"modes": [
+"overground",
+"tube"
+]
+},
+{
+"name": "Wimbledon",
+"lat": 51.421207,
+"lng": -0.206573,
+"modes": [
+"tram",
+"tube"
+]
+},
+{
+"name": "Wimbledon Park",
+"lat": 51.434573,
+"lng": -0.199719,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Wood Green",
+"lat": 51.597479,
+"lng": -0.109886,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Wood Lane",
+"lat": 51.509669,
+"lng": -0.22453,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Wood Street",
+"lat": 51.58658,
+"lng": -0.002405,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Woodford",
+"lat": 51.606899,
+"lng": 0.03397,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Woodgrange Park",
+"lat": 51.549264,
+"lng": 0.044423,
+"modes": [
+"overground"
+]
+},
+{
+"name": "Woodside",
+"lat": 51.3871,
+"lng": -0.065361,
+"modes": [
+"tram"
+]
+},
+{
+"name": "Woodside Park",
+"lat": 51.618014,
+"lng": -0.18542,
+"modes": [
+"tube"
+]
+},
+{
+"name": "Woolwich",
+"lat": 51.492017,
+"lng": 0.0705,
+"modes": [
+"elizabeth-line"
+]
+},
+{
+"name": "Woolwich Arsenal",
+"lat": 51.490009,
+"lng": 0.069127,
+"modes": [
+"dlr"
+]
+}
+]

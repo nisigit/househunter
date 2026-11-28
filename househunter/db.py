@@ -1,0 +1,140 @@
+import json
+import os
+from dataclasses import asdict
+from pathlib import Path
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from househunter.models import Listing, RoomOption
+
+SCHEMA = Path(__file__).resolve().parent.parent / "db" / "schema.sql"
+
+# Nullable fields a later, thinner sighting (e.g. a search card) must not wipe out.
+_KEEP_IF_NULL = [
+    "lat", "lng", "address", "outcode", "bedrooms", "bathrooms", "property_type", "ensuite",
+    "housemates", "total_rooms", "max_sharers", "bills_included", "furnished", "available_from",
+    "listed_at", "image_url", "summary", "agent", "station_name", "station_modes", "station_m",
+]
+
+
+def connect(url: str | None = None) -> psycopg.Connection:
+    return psycopg.connect(url or os.environ["DATABASE_URL"], row_factory=dict_row, autocommit=True)
+
+
+def apply_schema(conn: psycopg.Connection) -> None:
+    conn.execute(SCHEMA.read_text())
+
+
+def known_ids(conn: psycopg.Connection, source: str) -> set[str]:
+    return {r["id"] for r in conn.execute("select id from listings where source = %s", (source,))}
+
+
+def upsert(conn: psycopg.Connection, lst: Listing, station: dict | None, station_m: float | None) -> bool:
+    """Insert or refresh a listing. Returns True if it was new."""
+    row = {
+        "id": lst.id, "source": lst.source, "source_id": lst.source_id, "url": lst.url, "kind": lst.kind,
+        "title": lst.title, "price_amount": lst.price_amount, "price_period": lst.price_period,
+        "price_pcm": lst.price_pcm, "lat": lst.lat, "lng": lst.lng, "address": lst.address,
+        "outcode": lst.outcode, "bedrooms": lst.bedrooms, "bathrooms": lst.bathrooms,
+        "property_type": lst.property_type,
+        "room_options": Jsonb([asdict(r) | {"price_pcm": r.price_pcm} for r in lst.room_options]),
+        "ensuite": lst.ensuite, "housemates": lst.housemates, "total_rooms": lst.total_rooms,
+        "max_sharers": lst.max_sharers, "bills_included": lst.bills_included, "furnished": lst.furnished,
+        "available_from": lst.available_from, "listed_at": lst.listed_at, "image_url": lst.image_url,
+        "summary": lst.summary, "agent": lst.agent,
+        "station_name": station["name"] if station else None,
+        "station_modes": station["modes"] if station else None,
+        "station_m": round(station_m) if station_m is not None else None,
+        "detail_fetched": lst.detail_fetched, "raw": Jsonb(json.loads(json.dumps(lst.raw, default=str))),
+    }
+    cols = list(row)
+    updates = [
+        f"{c} = coalesce(excluded.{c}, listings.{c})" if c in _KEEP_IF_NULL else f"{c} = excluded.{c}"
+        for c in cols if c not in ("id", "source", "source_id", "room_options", "detail_fetched")
+    ]
+    sql = f"""
+        insert into listings ({", ".join(cols)}) values ({", ".join(f"%({c})s" for c in cols)})
+        on conflict (id) do update set
+            {", ".join(updates)},
+            room_options = case when jsonb_array_length(excluded.room_options) > 0
+                                then excluded.room_options else listings.room_options end,
+            detail_fetched = listings.detail_fetched or excluded.detail_fetched,
+            last_seen_at = now(),
+            price_history = case when listings.price_pcm <> excluded.price_pcm
+                then listings.price_history || jsonb_build_array(
+                    jsonb_build_object('at', now(), 'price_pcm', listings.price_pcm))
+                else listings.price_history end
+        returning (xmax = 0) as inserted
+    """
+    return conn.execute(sql, row).fetchone()["inserted"]
+
+
+def touch(conn: psycopg.Connection, lst: Listing) -> None:
+    """Re-sighting of a stored listing: bump last_seen and track price changes, leave everything else."""
+    conn.execute(
+        """update listings set last_seen_at = now(),
+               price_history = case when price_pcm <> %(pcm)s then price_history || jsonb_build_array(
+                   jsonb_build_object('at', now(), 'price_pcm', price_pcm)) else price_history end,
+               price_amount = %(amount)s, price_period = %(period)s, price_pcm = %(pcm)s
+           where id = %(id)s""",
+        {"id": lst.id, "pcm": lst.price_pcm, "amount": lst.price_amount, "period": lst.price_period},
+    )
+
+
+_LISTING_FIELDS = [
+    "source", "source_id", "url", "kind", "title", "lat", "lng", "address", "outcode", "bedrooms",
+    "bathrooms", "property_type", "ensuite", "housemates", "total_rooms", "bills_included", "furnished",
+    "available_from", "listed_at", "image_url", "summary", "agent", "raw", "detail_fetched",
+]
+
+
+def pending_details(conn: psycopg.Connection, source: str, days: int = 7) -> list[Listing]:
+    """Recent listings still missing their detail fetch (e.g. a run hit its detail budget)."""
+    rows = conn.execute(
+        """select * from listings where source = %s and not detail_fetched
+           and first_seen_at > now() - make_interval(days => %s) order by first_seen_at desc""",
+        (source, days),
+    )
+    return [listing_from_row(r) for r in rows]
+
+
+def listing_from_row(r: dict) -> Listing:
+    return Listing(
+        **{f: r[f] for f in _LISTING_FIELDS},
+        price_amount=float(r["price_amount"]),
+        price_period=r["price_period"],
+        room_options=[RoomOption(o["price_amount"], o["price_period"], o.get("room_type"), o.get("ensuite"))
+                      for o in r["room_options"]],
+    )
+
+
+def active_profiles(conn: psycopg.Connection) -> list[dict]:
+    return list(conn.execute("select id, name, email, criteria from profiles where active order by id"))
+
+
+def record_match(conn: psycopg.Connection, profile_id: int, listing_id: str, unverified: list[str]) -> None:
+    conn.execute(
+        """insert into matches (profile_id, listing_id, unverified) values (%s, %s, %s)
+           on conflict (profile_id, listing_id) do update set unverified = excluded.unverified""",
+        (profile_id, listing_id, unverified),
+    )
+
+
+def remove_match(conn: psycopg.Connection, profile_id: int, listing_id: str) -> None:
+    """Drop a match that no longer holds (e.g. details arrived and ruled it out), unless the user acted on it."""
+    conn.execute("delete from matches where profile_id = %s and listing_id = %s and state = 'new'",
+                 (profile_id, listing_id))
+
+
+def start_run(conn: psycopg.Connection, source: str) -> int:
+    return conn.execute("insert into runs (source) values (%s) returning id", (source,)).fetchone()["id"]
+
+
+def finish_run(conn: psycopg.Connection, run_id: int, seen: int, new: int, requests: int,
+               error: str | None = None) -> None:
+    conn.execute(
+        "update runs set finished_at = now(), seen = %s, new = %s, requests = %s, error = %s where id = %s",
+        (seen, new, requests, error, run_id),
+    )

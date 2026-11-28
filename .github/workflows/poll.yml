@@ -1,0 +1,24 @@
+name: poll
+
+# Collect new listings and match them against saved profiles.
+# Manual-only until the DATABASE_URL secret exists; then add:
+#   schedule:
+#     - cron: "*/30 6-23 * * *"   # every 30 min, 06:00-23:59 UTC
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: poll
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # Logs are public on this repo: the poller only logs counts and listing ids, never profile contents.
+      - run: uv run python -m househunter.run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

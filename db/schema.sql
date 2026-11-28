@@ -1,0 +1,74 @@
+-- Plain Postgres (works on Supabase, Neon, or a local container). Idempotent.
+
+create table if not exists listings (
+    id              text primary key,            -- "<source>:<source_id>"
+    source          text not null,
+    source_id       text not null,
+    url             text not null,
+    kind            text not null check (kind in ('whole', 'room')),
+    title           text not null,
+    price_amount    numeric not null,
+    price_period    text not null,
+    price_pcm       integer not null,
+    lat             double precision,
+    lng             double precision,
+    address         text,
+    outcode         text,
+    bedrooms        integer,
+    bathrooms       integer,
+    property_type   text,
+    room_options    jsonb not null default '[]',
+    ensuite         boolean,
+    housemates      integer,
+    total_rooms     integer,
+    max_sharers     integer,
+    bills_included  boolean,
+    furnished       text,
+    available_from  date,
+    listed_at       timestamptz,
+    image_url       text,
+    summary         text,
+    agent           text,
+    station_name    text,
+    station_modes   text[],
+    station_m       integer,
+    detail_fetched  boolean not null default false,
+    raw             jsonb not null default '{}',
+    first_seen_at   timestamptz not null default now(),
+    last_seen_at    timestamptz not null default now(),
+    price_history   jsonb not null default '[]'   -- [{"at": ..., "price_pcm": ...}] on change
+);
+create index if not exists listings_first_seen on listings (first_seen_at desc);
+create index if not exists listings_latlng on listings (lat, lng);
+
+create table if not exists profiles (
+    id          serial primary key,
+    name        text not null,
+    email       text,
+    criteria    jsonb not null,
+    active      boolean not null default true,
+    created_at  timestamptz not null default now()
+);
+
+create table if not exists matches (
+    profile_id   integer not null references profiles (id) on delete cascade,
+    listing_id   text not null references listings (id) on delete cascade,
+    unverified   text[] not null default '{}',
+    matched_at   timestamptz not null default now(),
+    notified_at  timestamptz,
+    state        text not null default 'new' check (state in ('new', 'shortlisted', 'hidden', 'enquired')),
+    notes        text,
+    primary key (profile_id, listing_id)
+);
+create index if not exists matches_unnotified on matches (profile_id) where notified_at is null;
+
+create table if not exists runs (
+    id           serial primary key,
+    source       text not null,
+    started_at   timestamptz not null default now(),
+    finished_at  timestamptz,
+    seen         integer,
+    new          integer,
+    requests     integer,
+    error        text
+);

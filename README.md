@@ -1,0 +1,18 @@
+# househunter
+
+Personal London rental aggregator: collects new listings from Rightmove and SpareRoom (more sources via
+email alerts later), stores them in Postgres, and matches them against saved search profiles — price,
+bedrooms or room details (en-suite, number of sharers, bills), areas, and distance to the nearest TfL station.
+
+```sh
+uv run python -m househunter.run --dry-run --criteria my-criteria.json   # no database, prints matches
+DATABASE_URL=postgresql://... uv run python -m househunter.run         # one polling pass
+```
+
+Tests: `uv run pytest` (database tests need `TEST_DATABASE_URL`; see `tests/test_db.py`).
+
+Source reachability findings: [`spikes/FINDINGS.md`](spikes/FINDINGS.md).
+
+Station data: `data/stations.json`, built by `scripts/build_stations.py`.
+Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and
+Geomni UK Map data © and database rights 2019.
