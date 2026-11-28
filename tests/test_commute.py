@@ -139,3 +139,25 @@ def test_request_urls_stay_out_of_public_logs(caplog):
     Planner(app_key="secret-key", min_interval=0, http=http).commute(51.55, -0.07, WORK, date(2026, 11, 30))
     assert "visible" in caplog.text
     assert "51.513300" not in caplog.text and "secret-key" not in caplog.text
+
+
+def test_rematch_after_profile_change(conn):
+    from househunter.run import rematch_changed_profiles
+    crit = {"kinds": ["whole"], "max_price_pcm": 1500}
+    pid = conn.execute("insert into profiles (name, criteria) values ('Flats', %s) returning id",
+                       (db.Jsonb(crit),)).fetchone()["id"]
+    for i, price in enumerate([1400, 1600, 1800]):
+        db.upsert(conn, flat(source_id=str(i), price_amount=price), None, None)
+    db.record_match(conn, pid, "rightmove:0", [])
+
+    loosen = {**crit, "max_price_pcm": 1700}
+    conn.execute("update profiles set criteria = %s, updated_at = now() where id = %s", (db.Jsonb(loosen), pid))
+    profiles = [Profile(pid, "Flats", Criteria.from_dict(loosen))]
+    assert rematch_changed_profiles(conn, profiles) == 1
+    assert set(db.profile_matches(conn, pid)) == {"rightmove:0", "rightmove:1"}
+    assert rematch_changed_profiles(conn, profiles) == 0  # nothing changed since
+
+    tighten = {**crit, "max_price_pcm": 1450}
+    conn.execute("update profiles set criteria = %s, updated_at = now() where id = %s", (db.Jsonb(tighten), pid))
+    rematch_changed_profiles(conn, [Profile(pid, "Flats", Criteria.from_dict(tighten))])
+    assert set(db.profile_matches(conn, pid)) == {"rightmove:0"}

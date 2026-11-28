@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { setNotes, setState } from './actions'
+import { Places } from './places'
 import { commuteMinutes, describe, destKey, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, SOURCES, UNVERIFIED, walkMinutes } from '@/lib/format'
 import type { Criteria, Item, MatchState } from '@/lib/types'
 
@@ -82,12 +83,15 @@ export function Board({ profileId, criteria, initialItems, today }: {
               </button>
             ))}
           </div>
+          <div className="toolbar-end">
+          <Places profileId={profileId} places={criteria.commutes ?? []} />
           <label className="sort">
             <span className="visually-hidden">Sort by</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
               {sortKeys.map((k) => <option key={k} value={k}>{SORTS[k].label}</option>)}
             </select>
           </label>
+          </div>
         </div>
         {error && <p className="error banner" role="alert">{error}</p>}
         {shown.length === 0 ? (

@@ -133,6 +133,35 @@ def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 
     return matches
 
 
+def rematch_changed_profiles(conn, profiles: list[Profile], days: int = 30) -> int:
+    """After a profile's criteria change, re-check every listing seen in the last `days` against it, so a
+    loosened limit brings back listings and a tightened one drops them. Writes only what changed.
+    Returns the number of profiles re-checked."""
+    changed = db.profiles_needing_rematch(conn)
+    todo = [p for p in profiles if p.id in changed]
+    if not todo:
+        return 0
+    rows = db.recent_listings(conn, days)
+    commutes = db.commutes_for(conn, [r["id"] for r in rows])
+    for p in todo:
+        current = db.profile_matches(conn, p.id)
+        added = removed = 0
+        for row in rows:
+            lst = db.listing_from_row(row)
+            minutes = {k: v["minutes"] for k, v in commutes.get(lst.id, {}).items()}
+            m = match(lst, p.criteria, row["station_m"], minutes)
+            if m.ok and current.get(lst.id) != m.unverified:
+                added += lst.id not in current
+                db.record_match(conn, p.id, lst.id, m.unverified)
+            elif not m.ok and lst.id in current:
+                removed += 1
+                db.remove_match(conn, p.id, lst.id)
+        db.mark_rematched(conn, p.id)
+        log.info("profile %s: criteria changed; re-checked %d listings, +%d -%d matches", p.id, len(rows),
+                 added, removed)
+    return len(todo)
+
+
 def refresh_commutes(conn, profiles: list[Profile], planner: Planner, budget: int = 120,
                      today: date | None = None) -> int:
     """Look up missing commute times for each profile's live matches, newest first, then re-check those
@@ -200,6 +229,12 @@ def main() -> None:
                 flag = f"  [unverified: {', '.join(unverified)}]" if unverified else ""
                 print(f"{lst.source:9} £{lst.price_pcm:>5} {lst.kind:5} {lst.outcode or '?':5} {lst.title[:60]}{flag}\n"
                       f"          {lst.url}")
+    if conn:
+        try:
+            rematch_changed_profiles(conn, profiles)
+        except Exception as e:
+            log.error("re-check after profile change failed: %s", type(e).__name__)
+            failed = True
     if conn and any(p.criteria.commutes for p in profiles):
         planner = Planner()
         try:

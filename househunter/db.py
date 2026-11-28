@@ -146,6 +146,26 @@ def matches_missing_commutes(conn: psycopg.Connection, profile_id: int, dest_key
     ))
 
 
+def profiles_needing_rematch(conn: psycopg.Connection) -> set[int]:
+    return {r["id"] for r in conn.execute(
+        "select id from profiles where active and (rematched_at is null or rematched_at < updated_at)")}
+
+
+def mark_rematched(conn: psycopg.Connection, profile_id: int) -> None:
+    conn.execute("update profiles set rematched_at = now() where id = %s", (profile_id,))
+
+
+def recent_listings(conn: psycopg.Connection, days: int = 30) -> list[dict]:
+    return list(conn.execute("select * from listings where last_seen_at > now() - make_interval(days => %s)",
+                             (days,)))
+
+
+def profile_matches(conn: psycopg.Connection, profile_id: int) -> dict[str, list[str]]:
+    """listing id -> unverified, for the profile's current matches."""
+    return {r["listing_id"]: r["unverified"] for r in conn.execute(
+        "select listing_id, unverified from matches where profile_id = %s", (profile_id,))}
+
+
 def active_profiles(conn: psycopg.Connection) -> list[dict]:
     return list(conn.execute("select id, name, email, criteria from profiles where active order by id"))
 

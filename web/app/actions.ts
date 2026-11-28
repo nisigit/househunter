@@ -1,11 +1,13 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SESSION_COOKIE, SESSION_MAX_AGE, safeEqual, sessionToken } from '@/lib/auth'
 import { sql } from '@/lib/db'
+import { locate } from '@/lib/geocode'
 import { requireSession } from '@/lib/session'
-import { STATES, type MatchState } from '@/lib/types'
+import { STATES, type Destination, type MatchState } from '@/lib/types'
 
 export async function logIn(_prev: { error?: string }, form: FormData): Promise<{ error?: string }> {
   const expected = process.env.SITE_PASSWORD
@@ -39,3 +41,50 @@ export async function setNotes(profileId: number, listingId: string, notes: stri
   await sql()`update matches set notes = ${clean || null}
               where profile_id = ${profileId} and listing_id = ${listingId}`
 }
+
+export type PlaceFormState = {
+  error?: string
+  added?: string
+  values?: Record<'label' | 'where' | 'max' | 'arrive', string> // echoed back on error so the form keeps them
+}
+
+/** Append a commute place to the profile. The next poll times journeys to it and re-checks matches. */
+export async function addPlace(profileId: number, _prev: PlaceFormState, form: FormData): Promise<PlaceFormState> {
+  await requireSession()
+  const label = String(form.get('label') ?? '').trim().slice(0, 40)
+  const where = String(form.get('where') ?? '').trim().slice(0, 80)
+  const maxRaw = String(form.get('max') ?? '').trim()
+  const arrive = String(form.get('arrive') ?? '09:00').trim()
+  const values = { label, where, max: maxRaw, arrive }
+  const fail = (error: string): PlaceFormState => ({ error, values })
+  if (!label) return fail('Give the place a name, like “Work”.')
+  if (!where) return fail('Enter a postcode or a station name.')
+  const max = maxRaw ? Number(maxRaw) : undefined
+  if (max !== undefined && !(Number.isInteger(max) && max >= 5 && max <= 180)) {
+    return fail('Max journey time should be a whole number of minutes, from 5 to 180.')
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrive)) return fail('Arrive-by time should look like 09:00.')
+
+  const found = await locate(where)
+  if ('error' in found) return fail(found.error)
+  const place: Destination = {
+    label, lat: Math.round(found.lat * 1e6) / 1e6, lng: Math.round(found.lng * 1e6) / 1e6, arrive_by: arrive,
+    ...(max !== undefined ? { max_minutes: max } : {}),
+  }
+  await sql()`update profiles
+              set criteria = jsonb_set(criteria, '{commutes}', coalesce(criteria->'commutes', '[]'::jsonb) || ${sql().json([place])}),
+                  updated_at = now()
+              where id = ${profileId}`
+  revalidatePath('/')
+  return { added: `Added ${label} (${found.name}).` }
+}
+
+export async function removePlace(profileId: number, index: number): Promise<void> {
+  await requireSession()
+  if (!Number.isInteger(index) || index < 0) throw new Error('bad index')
+  await sql()`update profiles set criteria = jsonb_set(criteria, '{commutes}', (criteria->'commutes') - ${index}::int),
+                                  updated_at = now()
+              where id = ${profileId} and jsonb_typeof(criteria->'commutes') = 'array'`
+  revalidatePath('/')
+}
+

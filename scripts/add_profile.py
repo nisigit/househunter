@@ -245,7 +245,8 @@ def main() -> int:
             print(f"    · {line}")
         if yes("Save this profile?", True):
             if old:
-                conn.execute("update profiles set email = %s, criteria = %s, active = true where id = %s",
+                conn.execute("update profiles set email = %s, criteria = %s, active = true, updated_at = now() "
+                             "where id = %s",
                              (email, Jsonb(criteria), old["id"]))
             else:
                 conn.execute("insert into profiles (name, email, criteria) values (%s, %s, %s)",

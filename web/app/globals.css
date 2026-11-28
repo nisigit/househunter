@@ -54,6 +54,8 @@ code { font-size: 0.92em; background: var(--surface); border: 1px solid var(--li
 .btn-primary { background: var(--ink); color: var(--paper); }
 .btn-shortlist { background: var(--yellow); color: var(--yellow-ink); }
 .btn-quiet { color: var(--muted); }
+.btn-outline { border-color: var(--line); background: var(--surface); }
+.btn-outline:hover { border-color: var(--ink); }
 .btn-quiet:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 
 /* Login */
@@ -107,6 +109,31 @@ code { font-size: 0.92em; background: var(--surface); border: 1px solid var(--li
   border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); padding: 4px 6px;
   font-size: 14px;
 }
+.toolbar-end { display: flex; gap: 6px; align-items: center; }
+
+/* Commute places dialog */
+.places {
+  width: min(460px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--radius-m);
+  background: var(--surface); color: var(--ink); padding: 20px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.2);
+}
+.places::backdrop { background: rgb(0 0 0 / 0.35); }
+.places h2 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.01em; }
+.places > p { margin: 0 0 14px; font-size: 14px; }
+.place-list { list-style: none; margin: 0 0 16px; padding: 0; border-top: 1px solid var(--line); }
+.place-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0;
+  border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.place-form { display: grid; gap: 10px; }
+.place-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.place-form input {
+  font-weight: 400; font-size: 15px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--paper);
+}
+.place-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.place-form-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.ok { color: var(--ink); margin: 0; font-size: 14px; }
+
 .banner { padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .empty-tab { padding: 32px 16px; color: var(--muted); max-width: 44ch; }
 .empty { padding: 48px 16px; max-width: 60ch; }

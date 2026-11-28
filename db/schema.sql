@@ -49,6 +49,9 @@ create table if not exists profiles (
     active      boolean not null default true,
     created_at  timestamptz not null default now()
 );
+-- Criteria edits set updated_at; the poller re-checks recent listings when rematched_at is older.
+alter table profiles add column if not exists updated_at timestamptz not null default now();
+alter table profiles add column if not exists rematched_at timestamptz;
 
 create table if not exists matches (
     profile_id   integer not null references profiles (id) on delete cascade,
