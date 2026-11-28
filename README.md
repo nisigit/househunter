@@ -18,7 +18,7 @@ journey time. After each poll, TfL Journey Planner times the trip from every mat
 the chosen time on the next weekday); matches over the limit are dropped, and times show in the email and the app.
 Results are cached per listing and place.
 
-GitHub Actions (`poll.yml`) polls every 30 minutes from 06:00 to 23:59 UTC, then emails each profile its new
+GitHub Actions (`poll.yml`) polls twice an hour (at :07 and :37) from 06:00 to 23:59 UTC, then emails each profile its new
 matches (up to 40 per email; the rest follow in the next run).
 
 Web app (`web/`, Next.js on Vercel): matches on a map and in a list, with shortlist, hide, enquired and notes.
