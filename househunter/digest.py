@@ -19,6 +19,7 @@ from html import escape
 from pathlib import Path
 
 from househunter import db
+from househunter.logs import setup_logging
 from househunter.matching import Criteria, eligible_rooms
 from househunter.models import Listing
 
@@ -246,7 +247,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview", type=Path, help="write each email as HTML here instead of sending")
     args = ap.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    setup_logging()
     conn = db.connect()
 
     if args.preview:

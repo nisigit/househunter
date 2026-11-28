@@ -127,3 +127,15 @@ def test_refresh_removes_new_match_over_limit(conn):
     db.record_match(conn, pid, "rightmove:1", ["commute"])
     refresh_commutes(conn, [Profile(pid, "Flats", Criteria.from_dict(crit))], FakePlanner({51.6: 70}))
     assert conn.execute("select count(*) from matches").fetchone()["count"] == 0
+
+
+def test_request_urls_stay_out_of_public_logs(caplog):
+    import logging
+    from househunter.logs import setup_logging
+    setup_logging()
+    caplog.set_level(logging.INFO)
+    logging.getLogger("househunter").info("visible")
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"journeys": []})))
+    Planner(app_key="secret-key", min_interval=0, http=http).commute(51.55, -0.07, WORK, date(2026, 11, 30))
+    assert "visible" in caplog.text
+    assert "51.513300" not in caplog.text and "secret-key" not in caplog.text

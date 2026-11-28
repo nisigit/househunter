@@ -13,6 +13,7 @@ from pathlib import Path
 from datetime import date
 
 from househunter import db
+from househunter.logs import setup_logging
 from househunter.commute import Planner, next_weekday
 from househunter.geo import nearest_station
 from househunter.http import Blocked, Client
@@ -178,7 +179,7 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="no database; print matches")
     ap.add_argument("--criteria", type=Path, help="JSON criteria file (dry runs)")
     args = ap.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    setup_logging()
 
     conn = None
     if args.dry_run:
