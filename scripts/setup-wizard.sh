@@ -239,7 +239,11 @@ while (( ! keep_db )); do
   note "    postgresql://postgres.abcd1234:[YOUR-PASSWORD]@aws-0-eu-west-2.pooler.supabase.com:5432/postgres"
   ask SUPABASE_URI "Paste the URI:"
   [[ "$SUPABASE_URI" == postgres* ]] || { warn "That doesn't start with postgresql://. Try again."; continue; }
-  [[ "$SUPABASE_URI" == *pooler.supabase.com* ]] || warn "That isn't a pooler address, so GitHub Actions probably can't reach it."
+  if [[ "$SUPABASE_URI" != *pooler.supabase.com* ]]; then
+    warn "That's the Direct connection (IPv6-only): it works on your laptop but GitHub Actions can't reach it."
+    say  "  Pick 'Session pooler' in the Connect panel; the host ends in pooler.supabase.com."
+    continue
+  fi
   if [[ "$SUPABASE_URI" == *"[YOUR-PASSWORD]"* ]]; then
     ask_secret SUPABASE_DB_PASSWORD "Database password from stage 1 (hidden):"
     encoded=$(PW="$SUPABASE_DB_PASSWORD" py 'import os, urllib.parse; print(urllib.parse.quote(os.environ["PW"], safe=""))')
