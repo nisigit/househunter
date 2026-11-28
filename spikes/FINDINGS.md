@@ -9,7 +9,21 @@ Probed 2026-11-28 from a residential UK IP, one request per source (`spikes/prob
 | SpareRoom | 200 | 200 | `search.pl?...` redirects to `/flatshare/?search_id=…`; ~11 results/page as HTML. En-suite / flatmate count likely need the detail page |
 | Zoopla | **403** | 200 | Cloudflare bot management; Chrome TLS impersonation gets 28 listings with lat/lng |
 
-## Still unknown
+SpareRoom note: `/flatshare/london` returns results directly (~180KB); the `search.pl?...` form URL only works with a cookie session.
 
-- Behaviour from datacenter IPs (GitHub Actions). Zoopla is the most likely to block; if so it moves to email-alert ingestion.
-- Rate-limit thresholds — keep polling modest (every 30–60 min, detail fetch only for new listings).
+## From GitHub Actions (Azure, US) — 2026-11-28
+
+| Source | Result | Blocker |
+|---|---|---|
+| Rightmove | ✅ 200, data present | — |
+| SpareRoom | ✅ 200, data present | — |
+| OpenRent | ❌ 405 | AWS WAF "Human Verification" (CAPTCHA) on datacenter IPs |
+| Zoopla | ❌ 403 | Cloudflare "Just a moment…" JS challenge, even with Chrome TLS impersonation |
+
+## Decision
+
+- **Scrape directly from Actions:** Rightmove, SpareRoom.
+- **OpenRent:** its listings are syndicated to Rightmove, so most arrive via Rightmove anyway. Its own alert emails cover the rest.
+- **Zoopla:** saved-search alert emails → Gmail ingestion. Detail pages are blocked from Actions too, so use what the email carries and geocode the address.
+- Optional later: a self-hosted runner on the laptop for best-effort Zoopla/OpenRent enrichment whenever it's awake.
+- Rate limits still unknown — keep polling modest (every 30–60 min, detail fetch only for new listings).
