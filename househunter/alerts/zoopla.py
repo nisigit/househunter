@@ -30,7 +30,7 @@ _STOP = re.compile(r"^(View all matching|Similar properties|Stay in the know|Ema
 _HEADLINE = re.compile(r"^(?P<what>.*?\b(?:bed|bedroom|studio|room|property|flat|house)s?\b.*?)\s+to (?:rent|let)\b",
                        re.I)
 _REDUCED = re.compile(r"^(?:reduced|price reduced|was)\b", re.I)
-_AGENT_REF = re.compile(r"^[a-z]{2,6}\d{4,},\s*", re.I)
+_AGENT_REF = re.compile(r"^([a-z]{2,6}\d{4,}),\s*", re.I)  # the letting agent's own reference
 _ROOM = re.compile(r"\broom\b|\bshare\b|\bhouse ?share\b|\bflat ?share\b", re.I)
 
 
@@ -63,7 +63,7 @@ def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
     period = price.period or ("pw" if price.pence else "pcm")  # a bare "£450.00" is Zoopla's weekly figure
 
     headline = _HEADLINE.match(lines[headline_at]).group("what").strip() if headline_at is not None else None
-    address = _address(lines, headline_at)
+    address, agent_ref = _address(lines, headline_at)
     is_room = bool(headline and _ROOM.search(headline) and not re.search(r"\d+\s*bed", headline, re.I))
     beds = bedrooms(headline) if headline else None
     ptype = without_bedrooms(headline) if headline else ""
@@ -83,17 +83,23 @@ def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
         property_type=(ptype or None) if not is_room else "room",
         image_url=card.image,
         listed_at=None if reduced else sent_at,
-        raw={"via": "email", "reduced": reduced},
+        # agent_ref: the letting agent's reference, which the same flat keeps on other sites.
+        raw={"via": "email", "reduced": reduced} | ({"agent_ref": agent_ref} if agent_ref else {}),
     )
 
 
-def _address(lines: list[str], headline_at: int | None) -> str | None:
-    """The line after the headline, else any line ending in a postcode district."""
-    def clean(line: str) -> str | None:
+def _address(lines: list[str], headline_at: int | None) -> tuple[str | None, str | None]:
+    """(address, agent reference): the line after the headline, else any line ending in a postcode district.
+    Some agents put their reference first: "abcd0012345, Example Street, E8"."""
+    def usable(line: str) -> bool:
         line = _AGENT_REF.sub("", line).strip(" ,")
-        bad = "£" in line or len(line) > 120 or re.match(r"^(view|call|tel|reduced|new)\b", line, re.I)
-        return None if bad else line
+        return bool(line) and not ("£" in line or len(line) > 120
+                                   or re.match(r"^(view|call|tel|reduced|new)\b", line, re.I))
 
-    if headline_at is not None and headline_at + 1 < len(lines) and (line := clean(lines[headline_at + 1])):
-        return line
-    return next((c for line in lines if (c := clean(line)) and outcode_from(c)), None)
+    after = lines[headline_at + 1:headline_at + 2] if headline_at is not None else []
+    line = next((x for x in after if usable(x)), None) or next(
+        (x for x in lines if usable(x) and outcode_from(_AGENT_REF.sub("", x))), None)
+    if line is None:
+        return None, None
+    ref = m.group(1) if (m := _AGENT_REF.match(line)) else None
+    return _AGENT_REF.sub("", line).strip(" ,"), ref

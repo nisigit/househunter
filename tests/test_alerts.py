@@ -49,6 +49,7 @@ def test_zoopla_cards_from_html():
     # A bare price with pence is Zoopla's weekly figure; the agent reference is not part of the address.
     assert (weekly.price_period, weekly.price_pcm, weekly.bedrooms) == ("pw", 1952, 3)
     assert (weekly.address, weekly.property_type) == ("Quill Street, Hackney, E9", "end terrace")
+    assert weekly.raw["agent_ref"] == "abcd0012345" and "agent_ref" not in flat.raw  # for duplicate detection
     assert (studio.bedrooms, studio.outcode) == (0, "N1")
     assert (room.kind, room.bedrooms, room.price_pcm) == ("room", None, 900)
     assert (round_weekly.price_period, round_weekly.price_pcm) == ("pw", 1950)  # pence shown, even if zero
