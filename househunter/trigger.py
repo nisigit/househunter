@@ -291,7 +291,7 @@ def main() -> None:
     print(f"  ✓ GitHub accepted the dispatch. Polls now start at :07 and :37, 06:07-23:37 UTC ('{SCHEDULE}').")
     if expires:
         print(f"  The token expires on {expires:%-d %B %Y}. Put a reminder in your calendar a week before: make a new")
-        print("  token and run this again. Digest emails also warn from 14 days before.")
+        print("  token and run this again. Digest emails sent in the last 14 days also warn.")
     print("  Check any time with: uv run --env-file .env python -m househunter.trigger status")
 
 
