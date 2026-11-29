@@ -194,3 +194,17 @@ def finish_run(conn: psycopg.Connection, run_id: int, seen: int, new: int, reque
         "update runs set finished_at = now(), seen = %s, new = %s, requests = %s, error = %s where id = %s",
         (seen, new, requests, error, run_id),
     )
+
+
+def poll_token_expiry(conn: psycopg.Connection):
+    """When the GitHub token that starts each poll expires (see househunter/trigger.py); None if unknown or never."""
+    row = conn.execute("select token_expires_at from poll_trigger").fetchone()
+    return row["token_expires_at"] if row else None
+
+
+def set_poll_token_expiry(conn: psycopg.Connection, expires_at) -> None:
+    conn.execute(
+        """insert into poll_trigger (token_expires_at) values (%s)
+           on conflict (id) do update set token_expires_at = excluded.token_expires_at, updated_at = now()""",
+        (expires_at,),
+    )
