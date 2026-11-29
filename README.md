@@ -38,8 +38,10 @@ Switching that on is a one-time step (the setup wizard's last stage does the sam
    before. To replace the token, make a new one and run `install` again.
 
 `uv run --env-file .env python -m househunter.trigger status` shows the job, its last runs, GitHub's recent answers,
-the token's expiry and the last poll. `uv run --env-file .env python -m househunter.trigger uninstall` removes the job
-and the token.
+the token's expiry and the last poll. After the next :07 or :37, a healthy trigger shows the job `active`, its latest
+run `succeeded`, a recent pg_net response of `204`, and a fresh "last poll started"; the repository's Actions tab shows
+a new `poll` run started by `workflow_dispatch`. `uv run --env-file .env python -m househunter.trigger uninstall`
+removes the job and the token (revoke the token on GitHub too).
 
 Web app (`web/`, Next.js on Vercel): matches on a map and in a list, with shortlist, hide, enquired and notes.
 Locally: put `DATABASE_URL` and `SITE_PASSWORD` in `web/.env.local`, then `cd web && npm install && npm run dev`.

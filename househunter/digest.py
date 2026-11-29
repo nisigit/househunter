@@ -22,6 +22,7 @@ from househunter import db
 from househunter.logs import setup_logging
 from househunter.matching import Criteria, eligible_rooms
 from househunter.models import Listing
+from househunter.trigger import INSTALL_COMMAND
 
 log = logging.getLogger("househunter.digest")
 
@@ -147,10 +148,11 @@ def token_notice(conn, today: date) -> str | None:
     """A footer warning when the token that starts each poll (househunter/trigger.py) expires soon: after that,
     polls and these emails stop with no other sign."""
     expires = db.poll_token_expiry(conn)
-    if expires is None or (expires.date() - today).days > TOKEN_WARNING_DAYS:
+    if expires is None or (days := (expires.date() - today).days) > TOKEN_WARNING_DAYS:
         return None
-    return (f"Polling stops when its GitHub token expires on {expires.strftime('%-d %B')}. Make a new token and "
-            "run: uv run --env-file .env python -m househunter.trigger install")
+    when = f"expired on {expires:%-d %B}" if days < 0 else f"expires on {expires:%-d %B}"
+    return (f"The GitHub token that starts each poll {when}; polling stops then. Make a new token and run: "
+            f"{INSTALL_COMMAND}")
 
 
 def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, today: date,

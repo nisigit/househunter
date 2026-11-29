@@ -1,6 +1,7 @@
 import json
 import os
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 import psycopg
@@ -196,15 +197,19 @@ def finish_run(conn: psycopg.Connection, run_id: int, seen: int, new: int, reque
     )
 
 
-def poll_token_expiry(conn: psycopg.Connection):
+def poll_token_expiry(conn: psycopg.Connection) -> datetime | None:
     """When the GitHub token that starts each poll expires (see househunter/trigger.py); None if unknown or never."""
     row = conn.execute("select token_expires_at from poll_trigger").fetchone()
     return row["token_expires_at"] if row else None
 
 
-def set_poll_token_expiry(conn: psycopg.Connection, expires_at) -> None:
+def set_poll_token_expiry(conn: psycopg.Connection, expires_at: datetime | None) -> None:
     conn.execute(
         """insert into poll_trigger (token_expires_at) values (%s)
            on conflict (id) do update set token_expires_at = excluded.token_expires_at, updated_at = now()""",
         (expires_at,),
     )
+
+
+def last_poll_started(conn: psycopg.Connection) -> datetime | None:
+    return conn.execute("select max(started_at) as t from runs").fetchone()["t"]

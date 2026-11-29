@@ -121,5 +121,7 @@ def test_token_expiry_warning_in_the_footer(conn):
     db.set_poll_token_expiry(conn, datetime(2026, 12, 12, tzinfo=UTC))
     assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY)
     text, html = (sent[0].get_body((kind,)).get_content() for kind in ("plain", "html"))
-    assert "GitHub token expires on 12 December" in text and "GitHub token expires on 12 December" in html
+    assert "starts each poll expires on 12 December" in text and "starts each poll expires on 12 December" in html
     assert "python -m househunter.trigger install" in text
+    db.set_poll_token_expiry(conn, datetime(2026, 11, 27, tzinfo=UTC))
+    assert "expired on 27 November" in digest.token_notice(conn, TODAY)

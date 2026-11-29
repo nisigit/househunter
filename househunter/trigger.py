@@ -27,29 +27,27 @@ JOB = "househunter-poll"
 SECRET = "househunter_github_token"
 SCHEDULE = "7,37 6-23 * * *"  # UTC (pg_cron's default on Supabase): twice an hour, 06:07-23:37
 WORKFLOW = "poll.yml"
-REF = "main"
 API = "https://api.github.com"
 GITHUB_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
                   "User-Agent": "househunter-trigger"}
+RESPONSE_WAIT_S = 30
+INSTALL_COMMAND = "uv run --env-file .env python -m househunter.trigger install"
 
 _REPO = re.compile(r"[\w-]+/[\w.-]+")
-_WORKFLOW = re.compile(r"[\w.-]+\.ya?ml")
-_REF = re.compile(r"[\w./-]+")
 
 
 class TriggerError(Exception):
     """Something the user has to fix; the message says what."""
 
 
-def dispatch_sql(repo: str, workflow: str = WORKFLOW, ref: str = REF) -> str:
-    """The job's SQL: one workflow-dispatch request, signed with the token read from Vault at run time.
-    The values are checked against strict patterns (no quotes possible), so they can sit in the SQL as literals."""
-    for value, pattern in ((repo, _REPO), (workflow, _WORKFLOW), (ref, _REF)):
-        if not pattern.fullmatch(value):
-            raise ValueError(f"unexpected characters in {value!r}")
+def dispatch_sql(repo: str) -> str:
+    """The job's SQL: one workflow-dispatch request for main, signed with the token read from Vault at run time.
+    `repo` must be owner/name (no quotes possible), so it can sit in the SQL as a literal."""
+    if not _REPO.fullmatch(repo):
+        raise ValueError(f"not an owner/name repository: {repo!r}")
     return f"""select net.http_post(
-    url := '{API}/repos/{repo}/actions/workflows/{workflow}/dispatches',
-    body := '{{"ref": "{ref}"}}'::jsonb,
+    url := '{API}/repos/{repo}/actions/workflows/{WORKFLOW}/dispatches',
+    body := '{{"ref": "main"}}'::jsonb,
     headers := jsonb_build_object(
         'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = '{SECRET}'),
         'Accept', '{GITHUB_HEADERS["Accept"]}',
@@ -105,22 +103,30 @@ def ensure_extensions(conn) -> None:
     conn.execute("create extension if not exists pg_net with schema extensions")
 
 
-def current_token(conn) -> str | None:
-    row = conn.execute("select decrypted_secret from vault.decrypted_secrets where name = %s", (SECRET,)).fetchone()
-    return row["decrypted_secret"] if row else None
+def _exists(conn, relation: str) -> bool:
+    return conn.execute("select to_regclass(%s) is not null as e", (relation,)).fetchone()["e"]
+
+
+def _secret(conn) -> dict | None:
+    """The Vault row: {id, decrypted_secret}."""
+    return conn.execute("select id, decrypted_secret from vault.decrypted_secrets where name = %s",
+                        (SECRET,)).fetchone()
 
 
 def store_token(conn, token: str) -> None:
     """Create the Vault secret, or replace its value. The token travels as a bound parameter, not in the SQL text."""
-    row = conn.execute("select id from vault.decrypted_secrets where name = %s", (SECRET,)).fetchone()
-    if row:
+    if row := _secret(conn):
         conn.execute("select vault.update_secret(%s, %s)", (row["id"], token))
     else:
         conn.execute("select vault.create_secret(%s, %s, %s)",
                      (token, SECRET, "GitHub token that starts the househunter poll workflow"))
 
 
-def dispatch_once(conn, command: str, timeout: float = 30, sleep=time.sleep) -> dict | None:
+def delete_token(conn) -> bool:
+    return bool(conn.execute("delete from vault.secrets where name = %s", (SECRET,)).rowcount)
+
+
+def dispatch_once(conn, command: str, timeout: float = RESPONSE_WAIT_S, sleep=time.sleep) -> dict | None:
     """Run the job's SQL now and wait for pg_net's response row: {status_code, content, timed_out, error_msg},
     or None if none arrived in time."""
     request_id = next(iter(conn.execute(command).fetchone().values()))
@@ -133,10 +139,10 @@ def dispatch_once(conn, command: str, timeout: float = 30, sleep=time.sleep) -> 
         sleep(1)
 
 
-def describe(resp: dict | None) -> str | None:
+def dispatch_problem(resp: dict | None) -> str | None:
     """None when GitHub accepted the dispatch (204, or 200 with run details); otherwise what went wrong."""
     if resp is None:
-        return "no response from GitHub within 30 seconds (is pg_net's background worker running?)"
+        return "no response from GitHub in time (is pg_net's background worker running?)"
     if resp["status_code"] and 200 <= resp["status_code"] < 300:
         return None
     if resp["timed_out"] or resp["error_msg"]:
@@ -149,16 +155,22 @@ def describe(resp: dict | None) -> str | None:
 
 def install(conn, token: str, repo: str, expires_at: datetime | None, sleep=time.sleep) -> None:
     """Store the token, prove it can start a run, then (re)schedule the job. On failure the previous token, if any,
-    is put back, so a bad replacement doesn't break a working trigger. Safe to repeat."""
+    is put back (and a first, rejected token removed), so a bad replacement doesn't break a working trigger.
+    Safe to repeat."""
     ensure_extensions(conn)
     db.apply_schema(conn)
-    previous = current_token(conn)
+    previous = _secret(conn)
     store_token(conn, token)
     command = dispatch_sql(repo)
-    problem = describe(dispatch_once(conn, command, sleep=sleep))
+    problem = dispatch_problem(dispatch_once(conn, command, sleep=sleep))
     if problem:
-        if previous is not None and previous != token:
-            store_token(conn, previous)
+        if previous:
+            store_token(conn, previous["decrypted_secret"])
+        else:
+            try:
+                delete_token(conn)
+            except psycopg.Error:  # harmless to leave: no job uses it, and the next install replaces it
+                pass
         raise TriggerError(problem)
     conn.execute("select cron.schedule(%s, %s, %s)", (JOB, SCHEDULE, command))
     db.set_poll_token_expiry(conn, expires_at)
@@ -167,17 +179,16 @@ def install(conn, token: str, repo: str, expires_at: datetime | None, sleep=time
 def uninstall(conn) -> list[str]:
     """Remove the job, the token and the stored expiry. Returns what was removed."""
     done = []
-    if conn.execute("select to_regclass('cron.job') as t").fetchone()["t"] and conn.execute(
-            "select 1 from cron.job where jobname = %s", (JOB,)).fetchone():
+    if _exists(conn, "cron.job") and conn.execute("select 1 from cron.job where jobname = %s", (JOB,)).fetchone():
         conn.execute("select cron.unschedule(%s)", (JOB,))
         done.append(f"cron job {JOB}")
-    if conn.execute("select to_regclass('vault.secrets') as t").fetchone()["t"]:
+    if _exists(conn, "vault.secrets"):
         try:
-            if conn.execute("delete from vault.secrets where name = %s", (SECRET,)).rowcount:
+            if delete_token(conn):
                 done.append(f"Vault secret {SECRET}")
         except psycopg.errors.InsufficientPrivilege:
             print(f"  Couldn't delete the Vault secret {SECRET}: delete it in the Supabase dashboard "
-                  "(Integrations > Vault), then revoke the token on GitHub.")
+                  "(Integrations > Vault).")
     db.apply_schema(conn)
     db.set_poll_token_expiry(conn, None)
     return done
@@ -185,26 +196,24 @@ def uninstall(conn) -> list[str]:
 
 def status_lines(conn, today: date | None = None) -> list[str]:
     today = today or date.today()
+    if not _exists(conn, "cron.job"):
+        return [f"pg_cron is not enabled: run {INSTALL_COMMAND}"]
     out = []
-    if not conn.execute("select to_regclass('cron.job') as t").fetchone()["t"]:
-        return ["pg_cron is not enabled: run install"]
     job = conn.execute("select jobid, schedule, active from cron.job where jobname = %s", (JOB,)).fetchone()
     if not job:
-        out.append(f"no cron job named {JOB}: run install")
+        out.append(f"no cron job named {JOB}: run {INSTALL_COMMAND}")
     else:
         out.append(f"cron job {JOB}: '{job['schedule']}' UTC, {'active' if job['active'] else 'INACTIVE'}")
         for r in conn.execute("""select status, start_time, return_message from cron.job_run_details
                                  where jobid = %s order by start_time desc limit 5""", (job["jobid"],)):
             msg = f" ({r['return_message']})" if r["status"] != "succeeded" else ""
             out.append(f"  ran {r['start_time']:%Y-%m-%d %H:%M} UTC: {r['status']}{msg}")
-    has_secret = conn.execute("select to_regclass('vault.decrypted_secrets') as t").fetchone()["t"] and \
-        conn.execute("select 1 from vault.decrypted_secrets where name = %s", (SECRET,)).fetchone()
-    out.append(f"token in Vault: {'yes' if has_secret else 'NO: run install'}")
-    expires = db.poll_token_expiry(conn)
-    if expires:
+    has_secret = _exists(conn, "vault.decrypted_secrets") and _secret(conn) is not None
+    out.append(f"token in Vault: {'yes' if has_secret else 'NO'}")
+    if expires := db.poll_token_expiry(conn):
         days = (expires.date() - today).days
         out.append(f"token expires {expires:%Y-%m-%d}" + (" (EXPIRED)" if days < 0 else f" (in {days} days)"))
-    if conn.execute("select to_regclass('net._http_response') as t").fetchone()["t"]:
+    if _exists(conn, "net._http_response"):
         rows = conn.execute("""select status_code, timed_out, error_msg, created from net._http_response
                                order by created desc limit 5""").fetchall()
         out.append("recent pg_net responses (kept 6 hours; 204 or 200 = GitHub started a poll):" if rows
@@ -212,7 +221,7 @@ def status_lines(conn, today: date | None = None) -> list[str]:
         for r in rows:
             result = r["status_code"] or ("timed out" if r["timed_out"] else r["error_msg"])
             out.append(f"  {r['created']:%Y-%m-%d %H:%M} UTC: {result}")
-    last = conn.execute("select max(started_at) as t from runs").fetchone()["t"]
+    last = db.last_poll_started(conn)
     out.append(f"last poll started: {last:%Y-%m-%d %H:%M} UTC" if last else "no polls recorded yet")
     return out
 
@@ -232,7 +241,7 @@ def ask_expiry() -> datetime | None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("action", choices=["install", "status", "uninstall"])
-    ap.add_argument("--repo", default=repo_from_git(), help="owner/name (default: this checkout's GitHub origin)")
+    ap.add_argument("--repo", help="owner/name (default: this checkout's GitHub origin)")
     args = ap.parse_args()
     conn = db.connect()
 
@@ -242,20 +251,21 @@ def main() -> None:
     if args.action == "uninstall":
         done = uninstall(conn)
         print(f"Removed: {', '.join(done)}." if done else "Nothing to remove.")
-        print("Nothing starts polls now; run one by hand with: gh workflow run poll.yml")
+        print("Revoke the token on GitHub too. Nothing starts polls now; run one by hand with: gh workflow run poll.yml")
         return
 
-    if not args.repo:
+    repo = args.repo or repo_from_git()
+    if not repo:
         sys.exit("Couldn't tell which GitHub repository this is; pass --repo owner/name.")
     token = getpass.getpass("  Paste the GitHub token (hidden): ").strip()
     if not token:
         sys.exit("No token given.")
     try:
         with httpx.Client(timeout=20) as client:
-            expires = check_token(token, args.repo, client)
+            expires = check_token(token, repo, client)
         expires = expires or ask_expiry()
         print("  Token works. Saving it in Supabase Vault and starting one poll to prove it can…")
-        install(conn, token, args.repo, expires)
+        install(conn, token, repo, expires)
     except TriggerError as e:
         sys.exit(f"  ✗ {e}")
     print(f"  ✓ GitHub accepted the dispatch. Polls now start at :07 and :37, 06:07-23:37 UTC ('{SCHEDULE}').")

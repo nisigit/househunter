@@ -2,7 +2,6 @@
 stand-ins with the same names and signatures (see STUBS) and check what install, status and uninstall do with them.
 Needs TEST_DATABASE_URL like test_db.py; the pure tests run without it."""
 
-import json
 import os
 from datetime import UTC, date, datetime
 
@@ -153,6 +152,7 @@ def test_rejected_dispatch_keeps_the_working_token_and_schedules_nothing(conn):
     with pytest.raises(trigger.TriggerError, match="403"):
         install(conn)
     assert conn.execute("select count(*) from cron.job").fetchone()["count"] == 0
+    assert secrets(conn) == []  # a rejected first token isn't left behind
 
     conn.execute("update net.reply set status_code = 204")
     install(conn)
@@ -167,8 +167,10 @@ def test_no_response_is_a_failure(conn):
     conn.execute("delete from net.reply")
     assert trigger.dispatch_once(conn, trigger.dispatch_sql("someone/househunter"), timeout=0,
                                  sleep=lambda s: None) is None
-    assert "no response" in trigger.describe(None)
-    assert trigger.describe({"status_code": 200, "content": "", "timed_out": False, "error_msg": None}) is None
+    assert "no response" in trigger.dispatch_problem(None)
+    ok = {"status_code": 200, "content": "", "timed_out": False, "error_msg": None}
+    assert trigger.dispatch_problem(ok) is None
+    assert "timed out" in trigger.dispatch_problem(ok | {"status_code": None, "timed_out": True})
 
 
 def test_status_then_uninstall(conn):
@@ -188,11 +190,5 @@ def test_status_then_uninstall(conn):
 
 def test_status_without_pg_cron(conn):
     conn.execute("drop schema cron cascade")
-    assert trigger.status_lines(conn) == ["pg_cron is not enabled: run install"]
+    assert trigger.status_lines(conn)[0].startswith("pg_cron is not enabled")
     assert trigger.uninstall(conn) == []
-
-
-def test_job_body_is_valid_json():
-    sql = trigger.dispatch_sql("someone/househunter", ref="release/1.x")
-    body = sql.split("body := '")[1].split("'::jsonb")[0]
-    assert json.loads(body) == {"ref": "release/1.x"}
