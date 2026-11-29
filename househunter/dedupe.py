@@ -49,7 +49,7 @@ NEVER_M = 500  # even rough pins this far apart can't be the same flat
 SAME_PLACE_M = 100  # close enough to reuse a group-mate's commute times
 WINDOW = timedelta(days=21)
 AVAILABLE_WITHIN = timedelta(days=14)
-LOOKBACK = timedelta(days=60)  # listings sighted this recently get checked; older ones are gone
+LOOKBACK = timedelta(days=60)  # listings first seen this recently get checked when (re-)sighted
 
 _POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b")
 _UNIT = re.compile(r"\b(?:flat|apartment|apt|unit)\s*(\d+[a-z]?)\b")
@@ -253,14 +253,20 @@ _FACT_COLS = """id, source, kind, price_pcm, bedrooms, lat, lng, address, outcod
 
 def link_pending(conn) -> int:
     """Group each listing sighted since its last check (new, re-seen, or never checked: the backfill) with
-    its duplicates. Safe to run on every poll. Returns the number of merges."""
+    its duplicates. Safe to run on every poll. Returns the number of merges.
+
+    Both windows count from first_seen_at, not last_seen_at: a look-alike has to be first seen within WINDOW
+    of the listing, so the pool holds every possible look-alike of every listing checked, including ones
+    not sighted for months. (Most listings are sighted only near the top of a search, so a long-running
+    featured ad is re-sighted every poll while its twin isn't; a pool by last sighting would drop the twin
+    and let the featured ad merge with a third site's ad that could be either.)"""
     todo = [r["id"] for r in conn.execute(
-        """select id from listings where last_seen_at > now() - %s and (dedupe_at is null or dedupe_at < last_seen_at)
+        """select id from listings where first_seen_at > now() - %s and (dedupe_at is null or dedupe_at < last_seen_at)
            order by first_seen_at, id""", (LOOKBACK,))]
     if not todo:
         return 0
     pool = Pool(Facts.from_row(r) for r in conn.execute(
-        f"select {_FACT_COLS} from listings where last_seen_at > now() - %s", (LOOKBACK + WINDOW,)))
+        f"select {_FACT_COLS} from listings where first_seen_at > now() - %s", (LOOKBACK + WINDOW,)))
     by_id = {f.id: f for b in pool.buckets.values() for f in b}
     todo = [lid for lid in todo if lid in by_id]  # a listing stored between the two queries waits a poll
     joined = sum(link(conn, pool, by_id[lid]) for lid in todo)

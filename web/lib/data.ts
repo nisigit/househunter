@@ -2,13 +2,28 @@ import 'server-only'
 import { sql } from './db'
 import type { Copy, Item, MatchState, Profile } from './types'
 
-// Queries read `to_jsonb(l)->>'group_id'` rather than `l.group_id`: null, not an error, if this is deployed
-// before the poller has added the column (db/schema.sql). Group ids only exist once it has.
+// The poller adds listings.group_id (db/schema.sql) on its next run, so the app can be deployed first and
+// can't name the column until then; nothing is grouped before it exists. Checked until found, then remembered.
+let groupsReady = false
+
+/** True once listings.group_id exists. */
+export async function hasGroups(): Promise<boolean> {
+  if (!groupsReady) {
+    const [r] = await sql()`select exists (select 1 from pg_attribute where attrelid = 'listings'::regclass
+                                            and attname = 'group_id' and not attisdropped) as ok`
+    groupsReady = r.ok
+  }
+  return groupsReady
+}
+
+/** `l.group_id` as text, or null before the column exists. A fragment, not a query: don't await it. */
+const groupIdOf = (ready: boolean) => (ready ? sql()`l.group_id::text` : sql()`null::text`)
 
 export async function getProfiles(): Promise<Profile[]> {
+  const gid = groupIdOf(await hasGroups())
   const rows = await sql()`
     select p.id, p.name, p.criteria,
-           (select count(distinct coalesce('g' || (to_jsonb(l)->>'group_id'), l.id))
+           (select count(distinct coalesce('g' || ${gid}, l.id))
               from matches m join listings l on l.id = m.listing_id
              where m.profile_id = p.id and m.state = 'new')::int as "toReview"
     from profiles p where p.active order by p.id`
@@ -20,6 +35,7 @@ type Member = { id: string; groupId: string; source: string; url: string; priceP
 
 /** The profile's matches, one per flat: copies of a flat on several sites become one item. */
 export async function getItems(profileId: number): Promise<Item[]> {
+  const gid = groupIdOf(await hasGroups())
   const rows = (await sql()`
     select l.id, m.state, coalesce(m.notes, '') as notes, m.unverified,
            (extract(epoch from m.matched_at) * 1000)::float8 as "matchedMs",
@@ -28,7 +44,7 @@ export async function getItems(profileId: number): Promise<Item[]> {
            l.room_options as "roomOptions", l.ensuite, l.max_sharers as "maxSharers",
            l.bills_included as "billsIncluded", l.furnished, l.available_from::text as "availableFrom",
            l.image_url as "imageUrl", l.agent, l.station_name as "stationName", l.station_modes as "stationModes",
-           l.station_m as "stationM", to_jsonb(l)->>'group_id' as "groupId",
+           l.station_m as "stationM", ${gid} as "groupId",
            (select coalesce(jsonb_object_agg(c.dest_key, jsonb_build_object('minutes', c.minutes, 'summary', c.summary)), '{}')
               from commutes c where c.listing_id = l.id) as commutes
     from matches m join listings l on l.id = m.listing_id

@@ -187,11 +187,29 @@ def test_a_new_copy_must_fit_every_member(conn):
     store(conn, flat("zoopla", "5", price_amount=1524))
     dedupe.link_pending(conn)
     assert groups(conn) == [{"rightmove:1", "spareroom:9"}]
+    # The look-alike rule already keeps the new ad out above; join's own check must hold on its own too.
+    assert dedupe.join(conn, "zoopla:5", "spareroom:9") == 0
+    assert groups(conn) == [{"rightmove:1", "spareroom:9"}]
+
+
+NOW = datetime.now(timezone.utc)
 
 
 def test_listings_first_seen_weeks_apart_stay_apart(conn):
-    store(conn, flat(), first_seen=T0)
-    store(conn, spareroom(), first_seen=T0 + timedelta(days=40))
+    store(conn, flat(), first_seen=NOW - timedelta(days=45))
+    store(conn, spareroom(), first_seen=NOW - timedelta(days=5))
+    dedupe.link_pending(conn)
+    assert groups(conn) == []
+
+
+def test_a_look_alike_not_sighted_for_months_still_blocks_the_merge(conn):
+    # Two identical 1 beds on Rightmove and one SpareRoom ad that could be either, all listed months ago.
+    # One Rightmove ad and the SpareRoom ad are featured, so every poll re-sights them; the twin was last
+    # sighted when it was new. It still counts as a look-alike.
+    store(conn, flat(), flat("rightmove", "2", lat=51.546150), spareroom())
+    conn.execute("update listings set first_seen_at = now() - interval '95 days', last_seen_at = now()")
+    conn.execute("update listings set first_seen_at = now() - interval '100 days', "
+                 "last_seen_at = now() - interval '100 days' where id = 'rightmove:2'")
     dedupe.link_pending(conn)
     assert groups(conn) == []
 
