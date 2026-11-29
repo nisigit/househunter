@@ -212,7 +212,8 @@ def main() -> None:
     ap.add_argument("--max-details", type=int, default=40)
     ap.add_argument("--max-commutes", type=int, default=120, help="TfL journey lookups per run")
     ap.add_argument("--reread-alerts", action="store_true",
-                    help="read the whole lookback window of alert mail again, e.g. after a parser fix")
+                    help="read the lookback window of alert mail again, e.g. mail skipped before a parser fix "
+                         "(listings already stored only get their price refreshed)")
     ap.add_argument("--dry-run", action="store_true", help="no database; print matches")
     ap.add_argument("--criteria", type=Path, help="JSON criteria file (dry runs)")
     args = ap.parse_args()

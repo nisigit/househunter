@@ -50,7 +50,7 @@ def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
             what, address, price = m.group("what").strip(), m.group("address").strip(" ,"), found[0]
             break
     if price is None:  # another layout: take the parts wherever they are
-        lines = card.text + card.lead
+        lines = card.text
         price = next((p for line in lines if not re.match(r"^price\s*:", line, re.I) for p in prices(line)), None)
         what = next((line for line in lines if bedrooms(line) is not None or _ROOM.search(line)), None)
         address = next((line.strip(" ,") for line in lines if "£" not in line and outcode_from(line)), None)

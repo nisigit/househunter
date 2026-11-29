@@ -46,8 +46,7 @@ def parse(body: Bodies, sent_at: datetime | None = None) -> tuple[list[Listing],
 
 
 def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
-    # Details normally follow the card's first link; fall back to the text just above it.
-    lines = card.text if any(prices(line) for line in card.text) else card.lead + card.text
+    lines = card.text
     price = None
     reduced = False
     headline_at = None

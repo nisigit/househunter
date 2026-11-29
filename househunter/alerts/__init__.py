@@ -15,7 +15,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import fields
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from email import policy
 from email.utils import parsedate_to_datetime
 from typing import Protocol
@@ -91,6 +91,8 @@ class AlertSource:
         for uid, raw in batch.mails:
             for lst in self._listings(uid, raw, stats):
                 found[lst.id] = merge(found[lst.id], lst) if lst.id in found else lst
+        # Anything that raises from here on (e.g. a database error while the listings are stored) leaves the
+        # checkpoint where it was, so the next poll reads the same mail again.
         yield from found.values()
         if batch.checkpoint:
             self.checkpoints.set(self.name, self.settings.key, batch.checkpoint)
@@ -167,7 +169,9 @@ def merge(old: Listing, new: Listing) -> Listing:
 
 
 def _sent_at(msg) -> datetime | None:
+    """The Date header in UTC ("-0000", which parses as naive, is UTC too), so mails compare safely."""
     try:
-        return parsedate_to_datetime(str(msg["Date"]))
+        sent = parsedate_to_datetime(str(msg["Date"]))
     except (TypeError, ValueError, IndexError):
         return None
+    return sent.replace(tzinfo=timezone.utc) if sent.tzinfo is None else sent.astimezone(timezone.utc)

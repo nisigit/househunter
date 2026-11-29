@@ -70,6 +70,27 @@ def test_zoopla_price_reduced_and_missing_fields():
     assert "SE1" not in repr(bare)
 
 
+def test_details_printed_above_the_link_stay_with_their_card():
+    def above(id_, price, headline, address):
+        return (f"<tr><td><h3>{price}</h3><p><strong>{headline}</strong><br>{address}</p>"
+                f'<a href="https://www.zoopla.co.uk/to-rent/details/{id_}/">'
+                f'<img src="https://lid.zoocdn.com/1/2/{id_}.jpg"> View property details</a></td></tr>')
+    html = zoopla_html([above("99000401", "&pound;1,000 pcm", "1 bed flat to rent", "Alpha Row, E8"),
+                        above("99000402", "&pound;2,000 pcm", "2 bed flat to rent", "Beta Row, N1")])
+    found, _ = zoopla.parse(cards.Bodies(html, None), SENT)
+    assert [(lst.source_id, lst.price_pcm, lst.bedrooms, lst.address, lst.image_url[-12:]) for lst in found] == [
+        ("99000401", 1000, 1, "Alpha Row, E8", "99000401.jpg"),
+        ("99000402", 2000, 2, "Beta Row, N1", "99000402.jpg"),
+    ]
+
+    plain = ("New properties\n2 Bed Flat, Alpha Row, E8 - £1,500\nView ( https://www.openrent.co.uk/99000403 )\n"
+             "1 Bed Flat, Beta Row, N1 - £1,100\nView ( https://www.openrent.co.uk/99000404 )\n"
+             "Your saved search criteria Price: £1000 - £2500 / month")
+    found, _ = openrent.parse(cards.Bodies(None, plain), SENT)
+    assert [(lst.source_id, lst.price_pcm, lst.address) for lst in found] == [
+        ("99000403", 1500, "Alpha Row, E8"), ("99000404", 1100, "Beta Row, N1")]
+
+
 def test_zoopla_plain_part_alone_has_no_listings():
     assert zoopla.parse(cards.Bodies(None, ZOOPLA_PLAIN), SENT) == ([], 0)
 
@@ -282,6 +303,12 @@ def test_latest_mail_wins_for_a_listing_in_several_mails():
     [lst] = source(imap).collect(None, None, lambda _: False)
     assert lst.price_pcm == 1500 and lst.raw["reduced"] is True
     assert lst.listed_at == datetime(2026, 11, 20, tzinfo=timezone.utc)  # first seen in the earlier mail
+
+    # Dates in "-0000" (no zone) and "+0000" compare without error.
+    imap = FakeIMAP({1: zoopla_mail([card(99000043)], sent=datetime(2026, 11, 20, 9, 0)),
+                     2: zoopla_mail([card(99000043)])})
+    [lst] = source(imap).collect(None, None, lambda _: False)
+    assert lst.listed_at == datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
 
     # A later card without a headline keeps the earlier description.
     imap = FakeIMAP({1: zoopla_mail([card(99000042, headline="2 bed flat to rent")]),

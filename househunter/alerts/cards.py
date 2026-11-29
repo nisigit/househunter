@@ -1,8 +1,10 @@
 """Split an alert email into listing cards, whatever its exact layout.
 
-A card is everything from a listing's first link up to the next listing's first link (`text`), plus the text
-just before its first link (`lead`) for layouts that put details above the link. Links are matched on the
-listing id they carry, so a card can be found by any of its links: photo, title or "View property".
+Links are matched on the listing id they carry, so a card can be found by any of its links: photo, title or
+"View property". Each listing's links mark out its card. Details sit inside or after those links (Zoopla and
+OpenRent today), or above them. The email is checked once: if no price sits inside the first card's links or
+after the last card's, but one sits above the first card, every card is read from the end of the previous
+card's links up to its own last link. Otherwise each card runs from its first link up to the next card's.
 
 Click-tracking wrappers are unwrapped only when the real link is embedded in them (a query parameter, a
 percent-encoded or base64 path segment, or a Mailgun-style zlib token). Opaque trackers are never followed:
@@ -40,8 +42,7 @@ _PERIODS = {"pcm": "pcm", "p.c.m.": "pcm", "monthly": "pcm", "pw": "pw", "p/w": 
 @dataclass
 class Card:
     listing_id: str
-    text: list[str]  # visible lines from the listing's first link to the next listing
-    lead: list[str]  # visible lines between the previous listing's last link and this one's first
+    text: list[str]  # the card's visible lines
     image: str | None
 
 
@@ -145,22 +146,32 @@ def _cards(doc: str, is_html: bool, id_from_url: IdFromUrl, image_ok, stop) -> l
     for start, _, lid in hits:
         first.setdefault(lid, start)
     order = sorted(first, key=first.get)
-    bounds = [first[lid] for lid in order[1:]] + [len(doc)]
+    if not order:
+        return []
+    following = [first[lid] for lid in order[1:]] + [len(doc)]  # where the next card's links begin
+    last_end = {lid: max(e for s, e, other in hits if other == lid and first[lid] <= s < following[i])
+                for i, lid in enumerate(order)}
+    above_from = [max(0, first[order[0]] - 2000)] + [last_end[lid] for lid in order[:-1]]
+
+    def lines(a: int, b: int) -> list[str]:
+        return visible_lines(doc[a:b], is_html)
+
+    has_price = lambda ls: any(prices(line) for line in ls)
+    head, tail = order[0], order[-1]
+    above = (not has_price(lines(first[head], last_end[head]))                  # nothing inside its links,
+             and not has_price(_until(lines(last_end[tail], len(doc)), stop))   # nor after the last card's,
+             and has_price(lines(above_from[0], first[head])))                  # but something above the first
     out = []
     for i, lid in enumerate(order):
-        start, end = first[lid], bounds[i]
-        if i:  # the lead starts after the previous card's last own link
-            prev = order[i - 1]
-            lead_start = max(e for s, e, other in hits if other == prev and first[prev] <= s < start)
-        else:
-            lead_start = max(0, start - 2000)
-        text = _until(visible_lines(doc[start:end], is_html), stop)
-        lead = visible_lines(doc[lead_start:start], is_html)[-6:]
-        image = None
+        if above:  # previous card's links .. this card's last link; the footer is after the last link anyway
+            text = lines(above_from[i], last_end[lid])
+        else:  # this card's first link .. the next card's first link, minus the email's footer
+            text = _until(lines(first[lid], following[i]), stop)
+        image = None  # photos sit inside or after the card's first link in both layouts
         if is_html:
-            image = next((html.unescape(m.group(2)) for m in _IMG.finditer(doc, start, end)
+            image = next((html.unescape(m.group(2)) for m in _IMG.finditer(doc, first[lid], following[i])
                           if image_ok(html.unescape(m.group(2)))), None)
-        out.append(Card(lid, text, lead, image))
+        out.append(Card(lid, text, image))
     return out
 
 

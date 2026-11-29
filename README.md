@@ -45,7 +45,7 @@ One-time setup (`scripts/setup-wizard.sh` walks you through it):
    `GMAIL_APP_PASSWORD`). IMAP is always on for personal Gmail accounts; if your account still shows an
    "IMAP access" option (Gmail → Settings → See all settings → Forwarding and POP/IMAP), set it to
    "Enable IMAP" and save. Mail must stay in the Inbox: don't archive it or filter it elsewhere before a poll
-   has read it (or set the repo variable `ALERTS_IMAP_FOLDER`, e.g. `[Gmail]/All Mail`).
+   has read it (or set the repo secret `ALERTS_IMAP_FOLDER`, e.g. `[Gmail]/All Mail`).
 2. **Zoopla.** Sign in at [zoopla.co.uk](https://www.zoopla.co.uk) with the alerts address (register it if
    needed), search **To rent** with your area, price and bedrooms, and on the results page click
    **Create email alert** (top right). Name it, set the frequency to **Instant**, and click
@@ -56,7 +56,7 @@ One-time setup (`scripts/setup-wizard.sh` walks you through it):
    results page. If it asks how often, choose **Instant** (OpenRent may batch alerts to about once a day).
 4. **Optional: a separate mailbox.** To keep alerts out of the digest Gmail, add GitHub secrets
    `ALERTS_IMAP_ADDRESS` and `ALERTS_IMAP_PASSWORD` (an app password for Gmail), and point the alerts there
-   instead. For another provider, also set the repo variable `ALERTS_IMAP_HOST` (default `imap.gmail.com`).
+   instead. For another provider, also set the repo secret `ALERTS_IMAP_HOST` (default `imap.gmail.com`).
    The provider must add `Authentication-Results` headers (Gmail, Outlook and Fastmail do), and alerts must
    arrive from the sites directly: mail forwarded from another inbox may fail the sender check.
 
