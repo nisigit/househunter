@@ -31,7 +31,8 @@ export async function getProfiles(): Promise<Profile[]> {
 }
 
 type Row = Omit<Item, 'copies'> & { groupId: string | null }
-type Member = { id: string; groupId: string; source: string; url: string; pricePcm: number }
+type Place = Pick<Item, 'lat' | 'lng' | 'locationApprox' | 'stationName' | 'stationModes' | 'stationM'>
+type Member = Place & { id: string; groupId: string; source: string; url: string; pricePcm: number }
 
 /** The profile's matches, one per flat: copies of a flat on several sites become one item. */
 export async function getItems(profileId: number): Promise<Item[]> {
@@ -40,7 +41,10 @@ export async function getItems(profileId: number): Promise<Item[]> {
     select l.id, m.state, coalesce(m.notes, '') as notes, m.unverified,
            (extract(epoch from m.matched_at) * 1000)::float8 as "matchedMs",
            l.source, l.url, l.title, l.kind, l.price_pcm as "pricePcm", l.price_amount::float8 as "priceAmount",
-           l.price_period as "pricePeriod", l.lat, l.lng, l.address, l.bedrooms, l.property_type as "propertyType",
+           l.price_period as "pricePeriod", l.lat, l.lng,
+           -- Read through jsonb so a deploy that lands before the poll has added the column still works.
+           coalesce((to_jsonb(l) ->> 'location_approx')::boolean, false) as "locationApprox",
+           l.address, l.bedrooms, l.property_type as "propertyType",
            l.room_options as "roomOptions", l.ensuite, l.max_sharers as "maxSharers",
            l.bills_included as "billsIncluded", l.furnished, l.available_from::text as "availableFrom",
            l.image_url as "imageUrl", l.agent, l.station_name as "stationName", l.station_modes as "stationModes",
@@ -53,8 +57,10 @@ export async function getItems(profileId: number): Promise<Item[]> {
     limit 1000`) as unknown as Row[]
   const groupIds = [...new Set(rows.flatMap((r) => (r.groupId ? [r.groupId] : [])))]
   const members = groupIds.length
-    ? (await sql()`select id, group_id::text as "groupId", source, url, price_pcm as "pricePcm"
-                   from listings where group_id = any(${groupIds}::bigint[])`) as unknown as Member[]
+    ? (await sql()`select l.id, l.group_id::text as "groupId", l.source, l.url, l.price_pcm as "pricePcm",
+                          l.lat, l.lng, coalesce((to_jsonb(l) ->> 'location_approx')::boolean, false) as "locationApprox",
+                          l.station_name as "stationName", l.station_modes as "stationModes", l.station_m as "stationM"
+                   from listings l where l.group_id = any(${groupIds}::bigint[])`) as unknown as Member[]
     : []
   return groupItems(rows, members)
 }
@@ -83,11 +89,23 @@ function groupItems(rows: Row[], members: Member[]): Item[] {
     const { groupId: _, ...item } = lead
     return {
       ...item,
+      ...placeOf(lead, lead.groupId ? byGroup.get(lead.groupId) ?? [] : []),
       state: group.reduce((s, r) => (RANK[r.state] > RANK[s] ? r.state : s), lead.state),
       matchedMs: Math.min(...group.map((r) => r.matchedMs)),
       copies,
     }
   })
+}
+
+/** Where to pin the flat: the lead's own pin, unless that's only a postcode district's centre (an email
+ *  alert's copy) and another site's copy has the home's pin; then that copy's pin and nearest station.
+ *  As the digest's place_of (househunter/digest.py). */
+function placeOf(lead: Row, members: Member[]): Place {
+  const pick = ({ lat, lng, locationApprox, stationName, stationModes, stationM }: Place): Place =>
+    ({ lat, lng, locationApprox, stationName, stationModes, stationM })
+  if (lead.lat != null && !lead.locationApprox) return pick(lead)
+  const precise = members.find((m) => m.id !== lead.id && m.lat != null && m.lng != null && !m.locationApprox)
+  return pick(precise ?? lead)
 }
 
 // The digest's lead_order (househunter/digest.py), after the note: map pin, price, photo.

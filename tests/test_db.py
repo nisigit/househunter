@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
 @pytest.fixture
 def conn():
     c = db.connect(URL)
-    c.execute("drop table if exists poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists alert_checkpoints, poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     db.apply_schema(c)  # idempotent
     yield c

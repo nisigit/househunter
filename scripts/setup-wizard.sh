@@ -331,37 +331,73 @@ DATABASE_URL="$DATABASE_URL" uv run --quiet python scripts/add_profile.py
 pause
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
-stage "Zoopla: email alerts to the new Gmail"
-say "Zoopla blocks GitHub's servers, so househunter will read its alert emails instead."
-say "Nothing reads them yet, but alerts sent from now on will be picked up."
-if confirm "Set up Zoopla alerts now?"; then
-  open_url "https://www.zoopla.co.uk/to-rent/"
-  step "Register or sign in with $GMAIL_ADDRESS (not your own email)."
-  step "Search to rent in your area with your price and bedroom limits. Keep it a"
-  say  "  bit broad: househunter does the fine filtering (en-suite, station distance…)."
-  step "On the results page, save the search / create an alert (the label varies),"
-  say  "  choosing instant emails if it offers a frequency."
-  step "Repeat for each area you care about."
-  pause "Press Enter when done"
-else
-  SKIPPED+=("Zoopla alerts to $GMAIL_ADDRESS")
+stage "Alert emails: the mailbox househunter reads"
+say "Zoopla and OpenRent block GitHub's servers, so househunter reads their alert emails"
+say "instead: read-only over IMAP, only mail from those two sites, never marked read, moved"
+say "or deleted. By default the alerts go to $GMAIL_ADDRESS."
+say "IMAP is always on for personal Gmail accounts. To be sure, open Gmail's settings:"
+open_url "https://mail.google.com/mail/u/0/#settings/fwdandpop"
+step "Signed in as $GMAIL_ADDRESS: if there's an 'IMAP access' section, pick 'Enable IMAP'"
+say  "  and click 'Save Changes' at the bottom. If there isn't one, there's nothing to do."
+note "Leave alert emails in the Inbox: don't archive them or filter them out of it."
+ALERTS_ADDRESS="$GMAIL_ADDRESS"
+if confirm "Use a different mailbox for the alerts instead (e.g. another Gmail)?"; then
+  note "For a Gmail: turn on 2-Step Verification for it and create an app password at"
+  note "  https://myaccount.google.com/apppasswords, signed in as that account."
+  while true; do
+    ask ALERTS_IMAP_ADDRESS "Alerts mailbox address:"
+    ask_secret ALERTS_IMAP_PASSWORD "Its app password (hidden):"
+    ALERTS_IMAP_PASSWORD="${ALERTS_IMAP_PASSWORD// /}"
+    say "Testing read-only access (IMAP)…"
+    if AU="$ALERTS_IMAP_ADDRESS" AP="$ALERTS_IMAP_PASSWORD" py '
+import imaplib, os
+m = imaplib.IMAP4_SSL("imap.gmail.com"); m.login(os.environ["AU"], os.environ["AP"])
+assert m.select("INBOX", readonly=True)[0] == "OK"; m.logout()
+'; then
+      printf '  %s✓ mailbox login works%s\n' "$GREEN" "$RESET"; break
+    fi
+    warn "That mailbox rejected the login. Check the address and app password."
+    confirm "Try again?" || exit 1
+  done
+  write_env ALERTS_IMAP_ADDRESS "$ALERTS_IMAP_ADDRESS"
+  write_env ALERTS_IMAP_PASSWORD "$ALERTS_IMAP_PASSWORD"
+  set_secret ALERTS_IMAP_ADDRESS "$ALERTS_IMAP_ADDRESS"
+  set_secret ALERTS_IMAP_PASSWORD "$ALERTS_IMAP_PASSWORD"
+  ALERTS_ADDRESS="$ALERTS_IMAP_ADDRESS"
 fi
+pause
 
 # ── 8 ─────────────────────────────────────────────────────────────────────
-stage "OpenRent: email alerts to the new Gmail"
-say "OpenRent also blocks GitHub's servers, so the same approach applies."
-if confirm "Set up OpenRent alerts now?"; then
-  open_url "https://www.openrent.co.uk/"
-  step "Register or sign in with $GMAIL_ADDRESS."
-  step "Search for your area with your price and bedroom limits."
-  step "On the results page, create an email alert for the search (the label varies)."
-  step "Repeat for each area."
+stage "Zoopla: email alerts to $ALERTS_ADDRESS"
+if confirm "Set up Zoopla alerts now?"; then
+  open_url "https://www.zoopla.co.uk/to-rent/"
+  step "Sign in (top right) with $ALERTS_ADDRESS, not your own email. Register it if needed."
+  step "Search 'To rent' for your area, with your price and bedroom limits. Keep it a bit"
+  say  "  broad: househunter does the fine filtering (en-suite, station distance, commute…)."
+  step "On the results page, click 'Create email alert' (top right)."
+  step "Name the search, set the alert frequency to 'Instant', then click"
+  say  "  'Save your search and alert'."
+  step "Repeat for each area. To change one later: the bell icon next to the saved search."
   pause "Press Enter when done"
 else
-  SKIPPED+=("OpenRent alerts to $GMAIL_ADDRESS")
+  SKIPPED+=("Zoopla alerts to $ALERTS_ADDRESS (see README)")
 fi
 
 # ── 9 ─────────────────────────────────────────────────────────────────────
+stage "OpenRent: email alerts to $ALERTS_ADDRESS"
+if confirm "Set up OpenRent alerts now?"; then
+  open_url "https://www.openrent.co.uk/"
+  step "Log in (top right) with $ALERTS_ADDRESS. Register it if needed."
+  step "Search for your area, then set your price and bedroom limits in the filters."
+  step "On the results page, click the green 'Create Email Alert' button."
+  step "If it asks how often, choose 'Instant' (or the most frequent option offered)."
+  step "Repeat for each area."
+  pause "Press Enter when done"
+else
+  SKIPPED+=("OpenRent alerts to $ALERTS_ADDRESS (see README)")
+fi
+
+# ── 10 ────────────────────────────────────────────────────────────────────
 stage "First poll on GitHub Actions"
 say "This runs the poller once in the cloud with the DATABASE_URL secret, which proves"
 say "GitHub can reach Supabase. It takes a few minutes. The log shows counts only."

@@ -7,23 +7,26 @@
 import argparse
 import json
 import logging
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
 from datetime import date
 
-from househunter import db, dedupe
+from househunter import alerts, db, dedupe
 from househunter.logs import setup_logging
 from househunter.commute import Planner, next_weekday
 from househunter.geo import nearest_station
 from househunter.http import Blocked, Client
 from househunter.matching import Criteria, coarse_match, match
 from househunter.models import Listing
+from househunter.postcodes import Geocoder
 from househunter.sources import SourceQuery, rightmove, spareroom
 
 log = logging.getLogger("househunter")
 
 SOURCES = {"rightmove": rightmove, "spareroom": spareroom}
+ALERT_SOURCES = list(alerts.PARSERS)  # read from alert emails (househunter/alerts), not scraped
 
 
 @dataclass
@@ -59,9 +62,10 @@ def station_for(lst: Listing) -> tuple[dict | None, float | None]:
 
 
 def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 5,
-                max_details: int = 40) -> list[tuple[Profile, Listing, list[str]]]:
-    """Returns new matches as (profile, listing, unverified criteria)."""
-    module = SOURCES[name]
+                max_details: int = 40, module=None) -> list[tuple[Profile, Listing, list[str]]]:
+    """Returns new matches as (profile, listing, unverified criteria). `module`: anything with collect and
+    enrich, for sources that aren't plain modules (alert emails); defaults to SOURCES[name]."""
+    module = module or SOURCES[name]
     client = Client()
     known = db.known_ids(conn, name) if conn else set()
     prior = frozenset(known)  # pagination stops on listings known *before* this run
@@ -123,8 +127,17 @@ def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 
         error = f"blocked: {e}"
         log.error("%s: %s", name, error)
     except Exception as e:
-        error = f"{type(e).__name__}: {e}"
-        log.exception("%s failed", name)
+        if name in ALERT_SOURCES and not isinstance(e, alerts.AlertsError):
+            # Listings from the user's mailbox can appear in the message (e.g. a database error quoting the
+            # row), and logs are public: keep the type and where it was raised, not the message.
+            error = type(e).__name__
+            log.error("%s failed: %s\n%s", name, error, "".join(traceback.format_tb(e.__traceback__)))
+        else:
+            error = f"{type(e).__name__}: {e}"
+            log.exception("%s failed", name)
+    else:
+        if error := getattr(module, "error", None):  # a source that carried on past a problem (alert mail)
+            log.error("%s: %s", name, error)
     finally:
         if conn:
             db.finish_run(conn, run_id, seen, new, client.requests_made, error)
@@ -203,10 +216,13 @@ def refresh_commutes(conn, profiles: list[Profile], planner: Planner, budget: in
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sources", nargs="+", default=list(SOURCES), choices=list(SOURCES))
+    ap.add_argument("--sources", nargs="+", default=[*SOURCES, *ALERT_SOURCES], choices=[*SOURCES, *ALERT_SOURCES])
     ap.add_argument("--max-pages", type=int, default=5)
     ap.add_argument("--max-details", type=int, default=40)
     ap.add_argument("--max-commutes", type=int, default=120, help="TfL journey lookups per run")
+    ap.add_argument("--reread-alerts", action="store_true",
+                    help="read the lookback window of alert mail again, e.g. mail skipped before a parser fix "
+                         "(listings already stored only get their price refreshed)")
     ap.add_argument("--dry-run", action="store_true", help="no database; print matches")
     ap.add_argument("--criteria", type=Path, help="JSON criteria file (dry runs)")
     args = ap.parse_args()
@@ -224,13 +240,26 @@ def main() -> None:
             log.warning("no active profiles; collecting without matching")
 
     failed = False
+    alert_mailbox = alerts.Settings.from_env()
+    if alert_mailbox is None and set(args.sources) & set(ALERT_SOURCES):
+        log.info("alerts: no mailbox configured (ALERTS_IMAP_* or GMAIL_*); skipping %s",
+                 ", ".join(n for n in args.sources if n in ALERT_SOURCES))
+    checkpoints = alerts.DbCheckpoints(conn) if conn else alerts.MemoryCheckpoints()
+    geocoder = Geocoder()  # shared, so each postcode is looked up once per poll
     for name in args.sources:
-        found = poll_source(name, profiles, conn, args.max_pages, args.max_details)
+        module = None
+        if name in ALERT_SOURCES:
+            if alert_mailbox is None:
+                continue
+            module = alerts.AlertSource(name, alert_mailbox, checkpoints, geocoder, reread=args.reread_alerts)
+        found = poll_source(name, profiles, conn, args.max_pages, args.max_details, module)
         if args.dry_run:
             for _, lst, unverified in found:
                 flag = f"  [unverified: {', '.join(unverified)}]" if unverified else ""
                 print(f"{lst.source:9} £{lst.price_pcm:>5} {lst.kind:5} {lst.outcode or '?':5} {lst.title[:60]}{flag}\n"
                       f"          {lst.url}")
+    if geocoder.requests_made:
+        log.info("postcodes: lookups=%d failures=%d", geocoder.requests_made, geocoder.failures)
     if conn:
         try:  # group this run's listings with copies on other sites, before anything reads matches
             dedupe.link_pending(conn)

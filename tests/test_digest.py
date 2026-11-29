@@ -44,6 +44,14 @@ def test_render_escapes_and_flags_unverified():
     assert subject("Flats", items) == "Flats: 2 new matches, from £1,700 pcm"
 
 
+def test_approximate_location_is_labelled():
+    items = [Item(flat(source="zoopla", address="Example Street, E8", location_approx=True), ["area"], None, None)]
+    for out in (render_text("Flats", items, Criteria(), more=0, today=TODAY),
+                render_html("Flats", items, Criteria(), more=0, today=TODAY)):
+        assert "Example Street, E8 (approximate location)" in out and "exact location unknown" in out
+        assert "Zoopla" in out
+
+
 URL = os.environ.get("TEST_DATABASE_URL")
 
 
@@ -52,7 +60,7 @@ def conn():
     if not URL:
         pytest.skip("TEST_DATABASE_URL not set")
     c = db.connect(URL)
-    c.execute("drop table if exists poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists alert_checkpoints, poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     yield c
     c.close()

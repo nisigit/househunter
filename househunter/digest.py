@@ -39,7 +39,7 @@ UNVERIFIED = {
     "bedrooms": "bedrooms unknown",
     "area": "exact location unknown",
     "station": "station distance unknown",
-    "commute": "commute time not checked yet",
+    "commute": "commute time not confirmed",
 }
 
 
@@ -84,8 +84,8 @@ def pending(conn, profile_id: int) -> list[Item]:
         flats.setdefault(flat_key(r), []).append(r)
     group_ids = list({r["group_id"] for r in rows if r["group_id"] is not None})
     members: dict[str, list[dict]] = {}
-    for r in conn.execute("select id, group_id, source, url, price_pcm from listings where group_id = any(%s)",
-                          (group_ids,)):
+    for r in conn.execute("""select id, group_id, source, url, price_pcm, lat, lng, location_approx, station_name,
+                                    station_m from listings where group_id = any(%s)""", (group_ids,)):
         members.setdefault(flat_key(r), []).append(r)
     commutes = db.commutes_for(conn, [r["id"] for r in rows])
     items = []
@@ -93,9 +93,21 @@ def pending(conn, profile_id: int) -> list[Item]:
         r = min(matched, key=lead_order)
         copies = sorted((Copy(c["source"], c["url"], c["price_pcm"]) for c in members.get(key, []) if c["id"] != r["id"]),
                         key=lambda c: (c.price_pcm, c.source))
-        items.append(Item(db.listing_from_row(r), r["unverified"], r["station_name"], r["station_m"],
+        lst, place = db.listing_from_row(r), place_of(r, members.get(key, []))
+        lst.lat, lst.lng, lst.location_approx = place["lat"], place["lng"], place["location_approx"]
+        items.append(Item(lst, r["unverified"], place["station_name"], place["station_m"],
                           commutes.get(r["id"], {}), copies, [x["id"] for x in matched]))
     return items
+
+
+def place_of(lead: dict, members: list[dict]) -> dict:
+    """Where the flat is: the lead's own pin, unless that's only a postcode district's centre (an email
+    alert's copy) and another site's copy has the home's pin; then that copy's pin and nearest station.
+    The web app's card and map pin do the same (placeOf in web/lib/data.ts)."""
+    if lead["lat"] is not None and not lead["location_approx"]:
+        return lead
+    return next((m for m in members if m["id"] != lead["id"] and m["lat"] is not None and m["lng"] is not None
+                 and not m["location_approx"]), lead)
 
 
 def flat_key(row: dict) -> str:
@@ -144,6 +156,12 @@ def price_line(lst: Listing) -> str:
     if lst.price_period != "pcm":
         s += f" ({money(lst.price_amount)} {lst.price_period})"
     return s
+
+
+def address_line(lst: Listing) -> str | None:
+    if not lst.address:
+        return None
+    return f"{lst.address} (approximate location)" if lst.location_approx else lst.address
 
 
 def station_line(item: Item) -> str | None:
@@ -214,7 +232,7 @@ def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, to
     for it in items:
         lst = it.listing
         lines += [f"{price_line(lst)} · {what(lst, c)}", lst.title]
-        lines += [x for x in [lst.address, station_line(it)] if x] + commute_lines(it, c)
+        lines += [x for x in [address_line(lst), station_line(it)] if x] + commute_lines(it, c)
         extra = facts(lst, today) + [UNVERIFIED.get(u, u) for u in it.unverified]
         if extra:
             lines.append(" · ".join(extra))
@@ -235,7 +253,7 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
         img = (f'<a href="{escape(lst.url)}"><img src="{escape(lst.image_url)}" width="160" alt="" '
                f'style="display:block;width:160px;height:120px;object-fit:cover;border-radius:6px"></a>'
                if lst.image_url and lst.image_url.startswith("https://") else "")
-        details = [escape(x) for x in [lst.address, station_line(it)] if x]
+        details = [escape(x) for x in [address_line(lst), station_line(it)] if x]
         details += [f'<b style="color:#1a1a1a;font-weight:600">{escape(x)}</b>' for x in commute_lines(it, c)]
         extra = " · ".join(escape(x) for x in facts(lst, today))
         warn = " · ".join(escape(UNVERIFIED.get(u, u)) for u in it.unverified)

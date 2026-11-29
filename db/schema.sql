@@ -86,6 +86,20 @@ create table if not exists commutes (
     primary key (listing_id, dest_key)
 );
 
+-- Email alerts (Zoopla, OpenRent): a district-centre location from an outcode, not the home's own.
+alter table listings add column if not exists location_approx boolean not null default false;
+
+-- How far each source's alert emails have been read, per mailbox (see househunter/alerts). Each mail is read
+-- once: UIDs only grow within one UIDVALIDITY, and a new UIDVALIDITY starts again from the lookback window.
+create table if not exists alert_checkpoints (
+    source       text not null,
+    mailbox      text not null,              -- hash of host, address and folder: never the address itself
+    uidvalidity  bigint not null,
+    last_uid     bigint not null,
+    updated_at   timestamptz not null default now(),
+    primary key (source, mailbox)
+);
+
 -- One row, written by `python -m househunter.trigger install`: Supabase pg_cron starts each poll with a GitHub
 -- token (kept in Supabase Vault, never here), and the digest warns before that token expires.
 create table if not exists poll_trigger (
@@ -101,6 +115,7 @@ alter table profiles enable row level security;
 alter table matches enable row level security;
 alter table runs enable row level security;
 alter table commutes enable row level security;
+alter table alert_checkpoints enable row level security;
 alter table poll_trigger enable row level security;
 
 -- Cross-source duplicates (see househunter/dedupe.py): listings believed to be the same property, one per

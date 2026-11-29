@@ -37,7 +37,8 @@ def upsert(conn: psycopg.Connection, lst: Listing, station: dict | None, station
     row = {
         "id": lst.id, "source": lst.source, "source_id": lst.source_id, "url": lst.url, "kind": lst.kind,
         "title": lst.title, "price_amount": lst.price_amount, "price_period": lst.price_period,
-        "price_pcm": lst.price_pcm, "lat": lst.lat, "lng": lst.lng, "address": lst.address,
+        "price_pcm": lst.price_pcm, "lat": lst.lat, "lng": lst.lng, "location_approx": lst.location_approx,
+        "address": lst.address,
         "outcode": lst.outcode, "bedrooms": lst.bedrooms, "bathrooms": lst.bathrooms,
         "property_type": lst.property_type,
         "room_options": Jsonb([asdict(r) | {"price_pcm": r.price_pcm} for r in lst.room_options]),
@@ -53,7 +54,7 @@ def upsert(conn: psycopg.Connection, lst: Listing, station: dict | None, station
     cols = list(row)
     updates = [
         f"{c} = coalesce(excluded.{c}, listings.{c})" if c in _KEEP_IF_NULL else f"{c} = excluded.{c}"
-        for c in cols if c not in ("id", "source", "source_id", "room_options", "detail_fetched")
+        for c in cols if c not in ("id", "source", "source_id", "room_options", "detail_fetched", "location_approx")
     ]
     sql = f"""
         insert into listings ({", ".join(cols)}) values ({", ".join(f"%({c})s" for c in cols)})
@@ -62,6 +63,9 @@ def upsert(conn: psycopg.Connection, lst: Listing, station: dict | None, station
             room_options = case when jsonb_array_length(excluded.room_options) > 0
                                 then excluded.room_options else listings.room_options end,
             detail_fetched = listings.detail_fetched or excluded.detail_fetched,
+            -- Describes lat/lng, so it changes only when they do.
+            location_approx = case when excluded.lat is null then listings.location_approx
+                                   else excluded.location_approx end,
             last_seen_at = now(),
             price_history = case when listings.price_pcm <> excluded.price_pcm
                 then listings.price_history || jsonb_build_array(
@@ -85,7 +89,7 @@ def touch(conn: psycopg.Connection, lst: Listing) -> None:
 
 
 _LISTING_FIELDS = [
-    "source", "source_id", "url", "kind", "title", "lat", "lng", "address", "outcode", "bedrooms",
+    "source", "source_id", "url", "kind", "title", "lat", "lng", "location_approx", "address", "outcode", "bedrooms",
     "bathrooms", "property_type", "ensuite", "housemates", "total_rooms", "bills_included", "furnished",
     "available_from", "listed_at", "image_url", "summary", "agent", "raw", "detail_fetched",
 ]
@@ -208,6 +212,23 @@ def finish_run(conn: psycopg.Connection, run_id: int, seen: int, new: int, reque
     conn.execute(
         "update runs set finished_at = now(), seen = %s, new = %s, requests = %s, error = %s where id = %s",
         (seen, new, requests, error, run_id),
+    )
+
+
+def alert_checkpoint(conn: psycopg.Connection, source: str, mailbox: str) -> tuple[int, int] | None:
+    """(UIDVALIDITY, last processed UID) for a source's alert emails in a mailbox, if any were read before."""
+    r = conn.execute("select uidvalidity, last_uid from alert_checkpoints where source = %s and mailbox = %s",
+                     (source, mailbox)).fetchone()
+    return (r["uidvalidity"], r["last_uid"]) if r else None
+
+
+def save_alert_checkpoint(conn: psycopg.Connection, source: str, mailbox: str, uidvalidity: int,
+                          last_uid: int) -> None:
+    conn.execute(
+        """insert into alert_checkpoints (source, mailbox, uidvalidity, last_uid) values (%s, %s, %s, %s)
+           on conflict (source, mailbox) do update set uidvalidity = excluded.uidvalidity,
+               last_uid = excluded.last_uid, updated_at = now()""",
+        (source, mailbox, uidvalidity, last_uid),
     )
 
 

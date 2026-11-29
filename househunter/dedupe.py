@@ -16,6 +16,10 @@ Two listings are the same flat only if all of these hold (`mismatch` returns the
 - something positive pins the location: both pins precise and within 40m (whole properties only: a house
   share often lets identical rooms at one rent), the same full postcode, or the same agent reference.
 
+An approximate pin (`location_approx`: a postcode district's centre, from email alerts) is never precise,
+however many decimals it has: every listing in the district gets the same point. It's no evidence either way,
+so pin distances aren't compared at all when either side has one (the outcodes still must agree).
+
 On top of the pair rules, a merge must be unambiguous: the two listings have exactly the same look-alikes
 (counting each other), so every listing in that neighbourhood looks like every other, and the user split
 none of them apart (`listing_splits`). Two identical flats in one block at one price, both on Rightmove,
@@ -83,18 +87,19 @@ class Facts:
     furnished: str | None = None
     first_seen: datetime | None = None
     group_id: int | None = None
+    location_approx: bool = False  # lat/lng is a postcode district's centre, not the home
 
     @classmethod
     def of(cls, lst: Listing, first_seen: datetime | None = None) -> "Facts":
         return cls(lst.id, lst.source, lst.kind, lst.price_pcm, lst.bedrooms, lst.lat, lst.lng, lst.address,
                    lst.outcode, lst.ensuite, _ref(lst.raw.get("agent_ref")), lst.bathrooms, lst.available_from,
-                   lst.furnished, first_seen)
+                   lst.furnished, first_seen, location_approx=lst.location_approx)
 
     @classmethod
     def from_row(cls, r: dict) -> "Facts":
         return cls(r["id"], r["source"], r["kind"], r["price_pcm"], r["bedrooms"], r["lat"], r["lng"],
                    r["address"], r["outcode"], r["ensuite"], _ref(r["agent_ref"]), r["bathrooms"],
-                   r["available_from"], r["furnished"], r["first_seen_at"], r["group_id"])
+                   r["available_from"], r["furnished"], r["first_seen_at"], r["group_id"], r["location_approx"])
 
 
 # ── Pair rules ────────────────────────────────────────────────────────────
@@ -130,7 +135,7 @@ def mismatch(a: Facts, b: Facts) -> str | None:
         return "agent reference"
     if reason := address_conflict(a.address, b.address):
         return reason
-    dist = distance_m(a, b)
+    dist = None if a.location_approx or b.location_approx else distance_m(a, b)  # a district centre: no evidence
     both_precise = precise(a) and precise(b)
     if dist is not None and (dist > NEVER_M or (both_precise and dist > FAR_M)):
         return "pins apart"
@@ -158,8 +163,10 @@ def furnishing(text: str | None) -> str | None:
 
 
 def precise(f: Facts) -> bool:
-    """A pin with at least 4 decimal places (~10m). Fewer means the site rounded it to hide the address."""
-    return f.lat is not None and f.lng is not None and _decimals(f.lat) >= 4 and _decimals(f.lng) >= 4
+    """A pin with at least 4 decimal places (~10m). Fewer means the site rounded it to hide the address.
+    A postcode district's centre is never precise, however it's written."""
+    return (not f.location_approx and f.lat is not None and f.lng is not None
+            and _decimals(f.lat) >= 4 and _decimals(f.lng) >= 4)
 
 
 def distance_m(a: Facts, b: Facts) -> float | None:
@@ -248,7 +255,8 @@ class Pool:
 
 
 _FACT_COLS = """id, source, kind, price_pcm, bedrooms, lat, lng, address, outcode, ensuite,
-                raw->>'agent_ref' as agent_ref, bathrooms, available_from, furnished, first_seen_at, group_id"""
+                raw->>'agent_ref' as agent_ref, bathrooms, available_from, furnished, first_seen_at, group_id,
+                location_approx"""
 
 
 def link_pending(conn) -> int:
@@ -341,12 +349,14 @@ def sync_states(conn, group_id: int) -> None:
 
 def reuse_commutes(conn, listing_id: str) -> int:
     """Copy commute times a group-mate at the same spot already has, so TfL isn't asked twice.
-    Returns how many were copied."""
+    Never from or to an approximate location: a district centre within 100m of a pin says nothing about
+    where the home is. Returns how many were copied."""
     rows = conn.execute(
         """select me.lat, me.lng, o.lat as olat, o.lng as olng, c.dest_key, c.minutes, c.summary
            from listings me join listings o on o.group_id = me.group_id and o.id <> me.id
            join commutes c on c.listing_id = o.id
            where me.id = %s and me.lat is not null and me.lng is not null and o.lat is not null and o.lng is not null
+             and not me.location_approx and not o.location_approx
              and not exists (select 1 from commutes mine where mine.listing_id = me.id and mine.dest_key = c.dest_key)
            order by c.computed_at desc""",
         (listing_id,),

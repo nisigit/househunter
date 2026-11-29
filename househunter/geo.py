@@ -27,6 +27,19 @@ def point_in_polygon(lat: float, lng: float, ring: list[list[float]]) -> bool:
     return inside
 
 
+def distance_to_ring_m(lat: float, lng: float, ring: list[list[float]]) -> float:
+    """Shortest distance from a point to a polygon's edge (GeoJSON order), on a local flat projection."""
+    k = math.cos(math.radians(lat))
+    to_xy = lambda p: ((p[0] - lng) * k, p[1] - lat)  # degrees, x scaled to match y at this latitude
+    best = math.inf
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        (ax, ay), (bx, by) = to_xy(a), to_xy(b)
+        dx, dy = bx - ax, by - ay
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return math.radians(best) * EARTH_RADIUS_M
+
+
 @cache
 def stations() -> list[dict]:
     return json.loads(STATIONS_PATH.read_text())

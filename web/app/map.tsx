@@ -101,9 +101,9 @@ export default function MatchMap({ items, areas, places, selected, hovered, shor
       if (item.lat == null || item.lng == null) continue
       const el = document.createElement('button')
       el.type = 'button'
-      el.className = 'pin'
+      el.className = item.locationApprox ? 'pin pin-approx' : 'pin'
       el.textContent = money(item.pricePcm)
-      el.setAttribute('aria-label', `${money(item.pricePcm)} pcm: ${item.address ?? item.title}`)
+      el.setAttribute('aria-label', `${money(item.pricePcm)} pcm: ${item.address ?? item.title}${item.locationApprox ? ' (approximate location)' : ''}`)
       el.addEventListener('click', (e) => { e.stopPropagation(); onSelectRef.current(item.id) })
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([item.lng, item.lat]).addTo(m)
       pins.current.set(item.id, { marker, el })
