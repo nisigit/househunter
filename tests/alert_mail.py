@@ -136,6 +136,7 @@ class FakeIMAP:
         self.password = password
         self.calls: list[tuple] = []
         self.readonly: bool | None = None
+        self.bodies_fetched: list[int] = []  # UIDs whose whole message was fetched
 
     def __call__(self, host: str) -> "FakeIMAP":  # stands in for imaplib.IMAP4_SSL(host)
         self.calls.append(("connect", host))
@@ -165,7 +166,13 @@ class FakeIMAP:
                     if (u >= lo or u == max(self.messages)) and needle in _from(raw)]
             return "OK", [" ".join(map(str, sorted(hits))).encode()]
         if command == "FETCH":
-            uid = int(args[0])
+            uid, part = int(args[0]), args[1]
+            if part == "(BODY.PEEK[HEADER.FIELDS (FROM)])":
+                data = b"".join(re.findall(rb"^From: .*\r?\n", self.messages[uid], re.M)) + b"\r\n"
+                return "OK", [(f"1 (UID {uid} BODY[HEADER.FIELDS (FROM)] {{{len(data)}}}".encode(), data), b")"]
+            if part != "(BODY.PEEK[])":
+                raise AssertionError(f"unexpected FETCH {part}")
+            self.bodies_fetched.append(uid)
             return "OK", [(f"1 (UID {uid} BODY[] {{{len(self.messages[uid])}}}".encode(), self.messages[uid]), b")"]
         raise AssertionError(f"unexpected IMAP command {command}")
 

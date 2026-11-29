@@ -7,6 +7,7 @@
 import argparse
 import json
 import logging
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -126,8 +127,14 @@ def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 
         error = f"blocked: {e}"
         log.error("%s: %s", name, error)
     except Exception as e:
-        error = f"{type(e).__name__}: {e}"
-        log.exception("%s failed", name)
+        if name in ALERT_SOURCES and not isinstance(e, alerts.AlertsError):
+            # Listings from the user's mailbox can appear in the message (e.g. a database error quoting the
+            # row), and logs are public: keep the type and where it was raised, not the message.
+            error = type(e).__name__
+            log.error("%s failed: %s\n%s", name, error, "".join(traceback.format_tb(e.__traceback__)))
+        else:
+            error = f"{type(e).__name__}: {e}"
+            log.exception("%s failed", name)
     else:
         if error := getattr(module, "error", None):  # a source that carried on past a problem (alert mail)
             log.error("%s: %s", name, error)

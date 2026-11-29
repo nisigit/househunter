@@ -3,8 +3,10 @@
 A full postcode ("E8 3QX") pins a home to within ~100m. An outcode ("E8") gives the district's centre,
 which can be a couple of km from the home, so callers mark those locations approximate.
 
-Lookups are throttled and cached for the life of the Geocoder (one poll). Errors are swallowed and counted:
-the request URL carries the postcode, so log only counts and exception type names.
+Lookups are throttled and cached for the life of the Geocoder (one poll). After a few failures in a row the
+Geocoder stops asking for the rest of the poll, so an outage costs seconds rather than a timeout per listing
+(listings it couldn't locate are retried on a later poll). Errors carry no URL: it holds the postcode, so log
+only counts and exception type names.
 """
 
 import logging
@@ -33,6 +35,8 @@ class Unavailable(Exception):
 
 
 class Geocoder:
+    MAX_FAILURES_IN_A_ROW = 3
+
     def __init__(self, client: httpx.Client | None = None, min_interval: float = 0.25):
         self.client = client or httpx.Client(base_url=API, timeout=10, headers={"User-Agent": "househunter"})
         self.min_interval = min_interval
@@ -40,6 +44,7 @@ class Geocoder:
         self._cache: dict[str, LatLng | None] = {}
         self.requests_made = 0
         self.failures = 0
+        self._failures_in_a_row = 0
 
     def postcode(self, postcode: str) -> LatLng | None:
         """Centre of a full postcode, or None if postcodes.io doesn't know it. Raises Unavailable."""
@@ -54,6 +59,8 @@ class Geocoder:
     def _lookup(self, path: str) -> LatLng | None:
         if path in self._cache:
             return self._cache[path]
+        if self._failures_in_a_row >= self.MAX_FAILURES_IN_A_ROW:
+            raise Unavailable("gave up for this poll")
         wait = self._last + self.min_interval - time.monotonic()
         if wait > 0:
             time.sleep(wait)
@@ -62,14 +69,15 @@ class Geocoder:
         try:
             r = self.client.get(path)
         except httpx.HTTPError as e:
-            self.failures += 1
+            self._failed()
             raise Unavailable(type(e).__name__) from None
+        if r.status_code not in (200, 404):
+            self._failed()
+            raise Unavailable(f"HTTP {r.status_code}")
+        self._failures_in_a_row = 0
         if r.status_code == 404:
             self._cache[path] = None
             return None
-        if r.status_code != 200:
-            self.failures += 1
-            raise Unavailable(f"HTTP {r.status_code}")
         try:
             result = r.json()["result"]
             found = (float(result["latitude"]), float(result["longitude"]))
@@ -77,3 +85,7 @@ class Geocoder:
             found = None
         self._cache[path] = found
         return found
+
+    def _failed(self) -> None:
+        self.failures += 1
+        self._failures_in_a_row += 1

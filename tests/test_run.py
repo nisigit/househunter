@@ -150,6 +150,26 @@ def test_mailbox_failure_leaves_other_sources_running(conn, monkeypatch, caplog)
     assert conn.execute("select count(*) from listings").fetchone()["count"] == 1
 
 
+def test_alert_store_failure_keeps_the_message_private_and_rereads(conn, monkeypatch, caplog):
+    imap = FakeIMAP({1: zoopla_mail([zoopla_card("99000351", "&pound;1,500 pcm", "1 bed flat to rent",
+                                                 "Lantern Row, E8")])})
+    p = profile(conn, {"kinds": ["whole"]})
+    upsert = db.upsert
+
+    def failing(conn, lst, *a):
+        raise RuntimeError(f"Failing row contains ({lst.address})")
+    monkeypatch.setattr(db, "upsert", failing)
+    run.poll_source("zoopla", [p], conn, module=alert_source(conn, imap))
+    assert conn.execute("select error from runs").fetchone()["error"] == "RuntimeError"
+    assert "Lantern" not in caplog.text and "RuntimeError" in caplog.text
+    assert db.alert_checkpoint(conn, "zoopla", SETTINGS.key) is None
+
+    monkeypatch.setattr(db, "upsert", upsert)  # fixed: the next poll reads the same mail again
+    run.poll_source("zoopla", [p], conn, module=alert_source(conn, imap))
+    assert matched(conn) == {"zoopla:99000351"}
+    assert db.alert_checkpoint(conn, "zoopla", SETTINGS.key) == (7, 1)
+
+
 def test_unreadable_alert_fails_the_run_but_still_catches_up(conn):
     from tests.alert_mail import mail
     imap = FakeIMAP({1: zoopla_mail([zoopla_card("99000301", "&pound;1,500 pcm", "1 bed flat to rent",

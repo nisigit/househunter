@@ -86,7 +86,7 @@ class AlertSource:
         `client`, `query` and `max_pages` are poll_source's scraping knobs, which don't apply to a mailbox."""
         since = None if self.reread else self.checkpoints.get(self.name, self.settings.key)
         batch = read_new(self.settings, self.parser.SENDER_DOMAINS, since, self.connect, self.today)
-        stats: Counter[str] = Counter()
+        stats: Counter[str] = Counter(other=batch.other_senders)
         found: dict[str, Listing] = {}
         for uid, raw in batch.mails:
             for lst in self._listings(uid, raw, stats):

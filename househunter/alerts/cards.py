@@ -35,8 +35,12 @@ _TAG = re.compile(r"<[^>]+>")
 _SPACE = re.compile(r"[ \t\r\f\v\xa0​‌‍﻿]+")
 _EMBEDDED = re.compile(r"https?(?::|%3A)(?:/|%2F){2}[^\s\"'<>]+", re.I)
 _MONEY = re.compile(r"£\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?:\s*(pcm|pw|pa|p/w|p\.c\.m\.|per (?:calendar )?month|"
-                    r"per week|per annum|per year|a month|a week|a year|/\s?month|/\s?week|monthly|weekly))?",
+                    r"per week|per annum|per year|a month|a week|a year|/\s?month|/\s?week|monthly|weekly)"
+                    r"(?![a-z]))?",  # a whole word: "£1,950 parking" has no unit, not "pa"
                     re.I)
+# No rent is this high: a figure above it is a misread (or a sale price), and stored it could overflow
+# price_pcm, failing every poll on the same mail.
+_MAX_AMOUNT = 1_000_000
 _PERIODS = {"pcm": "pcm", "p.c.m.": "pcm", "monthly": "pcm", "pw": "pw", "p/w": "pw", "weekly": "pw", "pa": "pa"}
 
 
@@ -99,7 +103,7 @@ def _decode_segment(segment: str) -> str | None:
         return None
     if segment.startswith("eJ"):  # zlib header 0x78 0x9c, base64-encoded
         try:
-            raw = zlib.decompress(raw)
+            raw = zlib.decompressobj().decompress(raw, 8192)  # bounded: a link is never this long
         except zlib.error:
             return None
     text = raw.decode("utf-8", errors="ignore")
@@ -207,6 +211,8 @@ def prices(line: str) -> list[Price]:
     out = []
     for m in _MONEY.finditer(line):
         amount = float(m.group(1).replace(",", "") + (m.group(2) or ""))
+        if amount >= _MAX_AMOUNT:
+            continue
         unit = (m.group(3) or "").lower().replace(" ", "")
         if not unit:
             period = None

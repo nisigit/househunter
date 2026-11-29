@@ -3,6 +3,7 @@
 import base64
 import email
 import logging
+import tracemalloc
 import zlib
 from datetime import date, datetime, timezone
 from email import policy
@@ -127,6 +128,30 @@ def test_tracking_wrapped_links_are_unwrapped():
                                                       href=opaque)])), SENT) == ([], 0)
 
 
+def test_prices_and_periods():
+    def read(line):
+        return [(p.amount, p.period, p.pence) for p in cards.prices(line)]
+    assert read("£1,950 pcm (£450 pw)") == [(1950, "pcm", False), (450, "pw", False)]
+    assert read("£450.00") == [(450, None, True)]
+    assert read("£1,950 per calendar month") == [(1950, "pcm", False)]
+    assert read("£24,000 pa") == [(24000, "pa", False)]
+    assert read("£1,950 parking included") == [(1950, None, False)]  # "pa" only as a whole word
+    assert read("£1,950pcm") == [(1950, "pcm", False)]
+    assert read("£2,500,000 or £1,800 pcm") == [(1800, "pcm", False)]  # not a rent: ignored, can't overflow
+
+
+def test_compressed_tracking_token_is_bounded():
+    target = "https://www.zoopla.co.uk/to-rent/details/99000015/"
+    bomb = zlib.compress(f"l={quote(target, safe='')}&pad=".encode() + b"A" * 50_000_000)
+    href = "https://email.tracker.example/c/" + base64.urlsafe_b64encode(bomb).decode().rstrip("=")
+    tracemalloc.start()
+    try:
+        assert cards.unwrap(href) == target
+        assert tracemalloc.get_traced_memory()[1] < 5_000_000  # never inflated to its 50MB
+    finally:
+        tracemalloc.stop()
+
+
 # ── OpenRent ────────────────────────────────────────────────────────────────
 
 OPENRENT_CARDS = [
@@ -196,6 +221,18 @@ def test_authentication_results():
     spoof = msg(mail("propertyalerts@zoopla.co.uk", zoopla_html([]), None, auth=failed))
     spoof["Authentication-Results"] = "mx.google.com; dmarc=pass header.from=zoopla.co.uk"
     assert not mailbox.authenticated(spoof, z)
+    # The sender chooses its envelope address, which the receiving server quotes in the SPF comment and in
+    # smtp.mailfrom: text there that looks like a DKIM or DMARC pass must not count.
+    bounce = "dkim=pass.header.d=zoopla.co.uk@attacker.example"
+    injected = (f"mx.google.com; dkim=pass header.i=@attacker.example header.s=s1 header.b=x; spf=pass "
+                f"(google.com: domain of {bounce} designates 192.0.2.1 as permitted sender; dmarc=pass "
+                f"header.from=zoopla.co.uk) smtp.mailfrom={bounce}; dmarc=fail (p=REJECT) header.from=zoopla.co.uk")
+    assert not mailbox.authenticated(msg(zoopla_mail([], auth=injected)), z)
+    quoted = ('mx.google.com; spf=pass smtp.mailfrom="x; dkim=pass header.d=zoopla.co.uk"@attacker.example; '
+              "dmarc=fail header.from=zoopla.co.uk")
+    assert not mailbox.authenticated(msg(zoopla_mail([], auth=quoted)), z)
+    spaced = "mx.google.com; dkim = pass (good signature) header.d=zoopla.co.uk"
+    assert mailbox.authenticated(msg(zoopla_mail([], auth=spaced)), z)
 
 
 def test_sender_domains():
@@ -285,9 +322,26 @@ def test_reads_each_mail_once_and_read_only():
     assert imap.readonly is True
     commands = {c[0] if c[0] != "uid" else f"uid {c[1]}" for c in imap.calls}
     assert commands <= {"connect", "login", "select", "uid SEARCH", "uid FETCH", "logout"}
-    assert all(c[3] == "(BODY.PEEK[])" for c in imap.calls if c[:2] == ("uid", "FETCH"))
+    assert {c[3] for c in imap.calls if c[:2] == ("uid", "FETCH")} == \
+        {"(BODY.PEEK[HEADER.FIELDS (FROM)])", "(BODY.PEEK[])"}
     search = [c for c in imap.calls if c[:2] == ("uid", "SEARCH")][-1]
     assert search[2:] == ("UID", "102:*", "SINCE", "14-Nov-2026", "FROM", '"zoopla.co.uk"')  # 14-day window
+
+
+def test_other_senders_matching_the_search_are_never_fetched():
+    # IMAP's FROM search also matches display names and lookalike domains: only their From header is read.
+    imap = FakeIMAP({
+        1: mail("friend@example.invalid", "<p>private</p>", None).replace(b"From: Alerts", b"From: zoopla.co.uk fan"),
+        2: mail("alerts@notzoopla.co.uk", "<p>private</p>", None),
+        3: zoopla_mail([card(99000014)]),
+        4: mail("someone@zoopla.co.uk.example.net", "<p>private</p>", None),
+    })
+    cps = alerts.MemoryCheckpoints()
+    src = source(imap, checkpoints=cps)
+    assert ids(src.collect(None, None, lambda _: False)) == ["99000014"]
+    assert imap.bodies_fetched == [3]
+    assert cps.get("zoopla", SETTINGS.key) == Checkpoint(7, 4)  # moved past them, so they aren't searched again
+    assert src.error is None
 
 
 def test_new_uidvalidity_rereads_the_window():
@@ -429,6 +483,27 @@ def test_geocoder_outage_raises_unavailable_without_url():
     with pytest.raises(Unavailable) as e:
         geocoder(boom).outcode("E8")
     assert str(e.value) == "ConnectError" and e.value.__cause__ is None
+
+
+def test_geocoder_gives_up_for_the_poll_after_failures_in_a_row():
+    calls = []
+
+    def flaky(req):
+        calls.append(req.url.path)
+        return httpx.Response(200 if len(calls) == 2 else 503,
+                              json={"result": {"latitude": 51.5, "longitude": -0.1}})
+
+    g = geocoder(flaky)
+    with pytest.raises(Unavailable):
+        g.outcode("E1")
+    assert g.outcode("E2") == (51.5, -0.1)  # a success resets the count
+    for oc in ("E3", "E4", "E5"):
+        with pytest.raises(Unavailable):
+            g.outcode(oc)
+    with pytest.raises(Unavailable):
+        g.outcode("E6")  # down: not asked again this poll
+    assert calls == ["/outcodes/E1", "/outcodes/E2", "/outcodes/E3", "/outcodes/E4", "/outcodes/E5"]
+    assert g.outcode("E2") == (51.5, -0.1) and g.failures == 4  # cached answers still work
 
 
 def test_enrich_precise_approximate_and_retry_later():

@@ -1,12 +1,15 @@
 """Read-only IMAP access to the alerts mailbox, and the checks that a mail really comes from a source.
 
-The folder is opened with EXAMINE (read-only), mail is fetched with BODY.PEEK[] so it stays unread, and no
+The folder is opened with EXAMINE (read-only), mail is fetched with BODY.PEEK so it stays unread, and no
 command that changes the mailbox (STORE, COPY, MOVE, EXPUNGE, APPEND) is ever sent. Only mail from a source's
-sender domains is searched, never further back than `lookback_days`.
+sender domains is searched, never further back than `lookback_days`. IMAP's FROM search is a substring match
+on the whole From header (display name too), so each hit's From header is fetched first, and the rest of the
+mail only if the address really is in one of the domains.
 
 Errors carry only counts or exception type names: their messages end up in public logs.
 """
 
+import email
 import hashlib
 import imaplib
 import logging
@@ -16,6 +19,7 @@ from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
+from email import policy
 from email.message import EmailMessage
 from email.utils import parseaddr
 
@@ -67,11 +71,13 @@ class Checkpoint:
 @dataclass
 class Batch:
     uidvalidity: int
-    mails: list[tuple[int, bytes]]  # (UID, raw message), oldest first
+    mails: list[tuple[int, bytes]]  # (UID, raw message), oldest first: mail from the source's domains
+    last_uid: int | None = None  # highest UID the search found, including mail from other senders
+    other_senders: int = 0  # search hits whose From address isn't in the domains: never fetched beyond From
 
     @property
     def checkpoint(self) -> Checkpoint | None:
-        return Checkpoint(self.uidvalidity, max(uid for uid, _ in self.mails)) if self.mails else None
+        return Checkpoint(self.uidvalidity, self.last_uid) if self.last_uid is not None else None
 
 
 def imap_connect(host: str) -> imaplib.IMAP4:
@@ -87,7 +93,15 @@ def read_new(settings: Settings, domains: tuple[str, ...], since: Checkpoint | N
             uidvalidity = _uidvalidity(imap)
             after = since.last_uid if since and since.uidvalidity == uidvalidity else 0
             uids = _search(imap, domains, after, (today or date.today()) - timedelta(days=settings.lookback_days))
-            return Batch(uidvalidity, [(uid, _fetch(imap, uid)) for uid in uids])
+            batch = Batch(uidvalidity, [], max(uids, default=None))
+            for uid in uids:
+                head = email.message_from_bytes(_fetch(imap, uid, "BODY.PEEK[HEADER.FIELDS (FROM)]"),
+                                                policy=policy.default)
+                if from_domain(head, domains) is None:
+                    batch.other_senders += 1
+                    continue
+                batch.mails.append((uid, _fetch(imap, uid, "BODY.PEEK[]")))
+            return batch
     except AlertsError:
         raise
     except Exception as e:  # imaplib errors quote server replies (and can echo the login); keep only the type
@@ -102,14 +116,43 @@ def from_domain(msg: EmailMessage, domains: tuple[str, ...]) -> str | None:
 
 def authenticated(msg: EmailMessage, domains: tuple[str, ...]) -> bool:
     """The receiving server's verdict (the topmost Authentication-Results header, which senders can't place
-    above it): DMARC or DKIM passed for one of `domains`."""
+    above it): DMARC or DKIM passed for one of `domains`.
+
+    Read as RFC 8601 result entries, not searched as text: a sender controls parts of the header (the SPF
+    comment and smtp.mailfrom quote its envelope address, e.g. "dkim=pass.header.d=zoopla.co.uk@evil.example"),
+    so only an entry that starts with "dkim=pass" or "dmarc=pass" counts, and only its own properties."""
     results = msg.get_all("Authentication-Results") or []
     if not results:
         return False
-    verdict = str(results[0]).lower()
-    checked = re.findall(r"\bdmarc=pass\b[^;]*?\bheader\.from=([\w.-]+)", verdict)
-    checked += re.findall(r"\bdkim=pass\b[^;]*?\bheader\.[id]=@?([\w.-]+)", verdict)
-    return any(_in_domains(d, domains) for d in checked)
+    for method, result, props in _result_entries(str(results[0])):
+        if result != "pass":
+            continue
+        if method == "dmarc":
+            checked = [props.get("header.from", "")]
+        elif method == "dkim":
+            checked = [props.get("header.d", ""), props.get("header.i", "").rpartition("@")[2]]
+        else:
+            continue
+        if any(d and _in_domains(d, domains) for d in checked):
+            return True
+    return False
+
+
+def _result_entries(header: str) -> list[tuple[str, str, dict[str, str]]]:
+    """(method, result, {"ptype.property": value}) for each entry after the authserv-id, lowercased."""
+    text = re.sub(r'"(?:[^"\\]|\\.)*"', '""', header.lower())  # quoted strings can hold anything, even ";"
+    while (stripped := re.sub(r"\([^()]*\)", " ", text)) != text:  # comments, innermost first
+        text = stripped
+    text = re.sub(r"\s*=\s*", "=", text)
+    entries = []
+    for entry in text.split(";")[1:]:  # [0] is the authserv-id
+        tokens = entry.split()
+        if not tokens or "=" not in tokens[0]:
+            continue
+        method, _, result = tokens[0].partition("=")
+        props = dict(t.split("=", 1) for t in tokens[1:] if "=" in t)
+        entries.append((method.split("/")[0], result, props))
+    return entries
 
 
 def _in_domains(domain: str, domains: tuple[str, ...]) -> bool:
@@ -152,8 +195,8 @@ def _uidvalidity(imap: imaplib.IMAP4) -> int:
     raise AlertsError("mailbox: no UIDVALIDITY")
 
 
-def _fetch(imap: imaplib.IMAP4, uid: int) -> bytes:
-    status, data = imap.uid("FETCH", str(uid), "(BODY.PEEK[])")  # PEEK: doesn't set \Seen
+def _fetch(imap: imaplib.IMAP4, uid: int, part: str) -> bytes:
+    status, data = imap.uid("FETCH", str(uid), f"({part})")  # PEEK: doesn't set \Seen
     if status != "OK":
         raise AlertsError("mailbox: fetch failed")
     for item in data:
