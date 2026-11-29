@@ -102,6 +102,47 @@ def test_rooms_need_more_than_a_shared_pin():
         == "en-suite"
 
 
+CENTRE = dict(lat=51.5460, lng=-0.0750, location_approx=True)  # E8's centre, as email alert listings get it
+
+
+def alert_flat(source="zoopla", sid="5", **kw) -> Listing:
+    """A listing from an email alert: district only, located at the district's centre."""
+    return flat(source, sid, **(dict(address="Example Road, E8") | CENTRE | kw))
+
+
+def test_a_district_centre_is_never_evidence_of_one_flat():
+    # Every district-only listing in E8 sits on the same point: same price and beds prove nothing.
+    assert mismatch(facts(alert_flat()), facts(alert_flat("openrent", "7"))) == "location not confirmed"
+    assert not dedupe.precise(facts(alert_flat()))  # four decimals, but not the home's pin
+    # A precise pin that happens to sit on the district centre isn't a match either.
+    assert mismatch(facts(flat(lat=51.54601, lng=-0.07501)), facts(alert_flat())) == "location not confirmed"
+    # Nor is a centre km from the true spot a contradiction: the outcodes are what must agree.
+    assert mismatch(facts(flat(lat=51.5600, lng=-0.0600, raw={"agent_ref": "abcd0012345"})),
+                    facts(alert_flat(raw={"agent_ref": "ABCD0012345"}))) is None
+    assert mismatch(facts(flat()), facts(alert_flat(outcode="E9", address="Example Road, E9"))) == "outcode"
+
+
+def test_alert_flats_merge_on_agent_reference_or_full_postcode(conn):
+    from househunter.alerts import cards, zoopla
+    from tests.alert_mail import zoopla_card, zoopla_html
+    html = zoopla_html([zoopla_card("99000901", "&pound;1,500 pcm", "1 bed flat to rent",
+                                    "abcd0012345, Example Road, London E8")])
+    [z], _ = zoopla.parse(cards.Bodies(html, None), T0)
+    z.lat, z.lng, z.location_approx = CENTRE["lat"], CENTRE["lng"], True
+    assert z.raw["agent_ref"] == "abcd0012345" and facts(z).agent_ref == "ABCD0012345"  # the key dedupe reads
+    rm = flat(lat=51.5600, lng=-0.0600, raw={"agent_ref": "ABCD-0012345"})  # 2km from the centre
+    # Two other district-only ads at the same rent, one per site: never merged with each other or the pair.
+    other = [alert_flat("openrent", "7", price_amount=1800), alert_flat("spareroom", "8", price_amount=1800)]
+    store(conn, z, rm, *other)
+    assert dedupe.link_pending(conn) == 1
+    assert groups(conn) == [{"rightmove:1", "zoopla:99000901"}]
+
+    store(conn, flat("openrent", "9", price_amount=2200, address="Example Road, London E8 2ZZ", **CENTRE),
+          flat("rightmove", "3", price_amount=2200, address="Example Road, E8 2ZZ"))
+    assert dedupe.link_pending(conn) == 1
+    assert {"openrent:9", "rightmove:3"} in groups(conn)
+
+
 def test_streets_and_postcodes_are_read_from_addresses():
     assert streets("Flat 2, 12 Example Rd, London E8") == {"example road": "12"}
     assert streets("Sample Court, Example Road, E8") == {"example road": None}  # "court": a block, not a street
@@ -306,6 +347,25 @@ def test_digest_sends_a_flat_once_with_every_site(conn):
     assert digest.pending(conn, pid) == []
 
 
+def test_digest_places_a_flat_by_its_precise_copy(conn):
+    pid = profile(conn)
+    alert = alert_flat(price_amount=1490, raw={"agent_ref": "AB1234"})  # cheaper, so it leads the item
+    db.upsert(conn, alert, {"name": "Centre Station", "modes": ["bus"]}, 900)
+    db.upsert(conn, flat(raw={"agent_ref": "AB1234"}), {"name": "Dalston Junction", "modes": ["overground"]}, 300)
+    for lid in ("zoopla:5", "rightmove:1"):
+        db.record_match(conn, pid, lid, [])
+    dedupe.link_pending(conn)
+    [item] = digest.pending(conn, pid)
+    assert item.listing.id == "zoopla:5" and not item.listing.location_approx
+    assert (item.listing.lat, item.listing.lng) == (51.546123, -0.075456)
+    assert (item.station_name, item.station_m) == ("Dalston Junction", 300)
+    assert "approximate location" not in digest.render_text("Flats", [item], Criteria(kinds=["whole"]), 0, TODAY)
+
+    conn.execute("update listings set location_approx = true, lat = 51.546, lng = -0.075 where id = 'rightmove:1'")
+    [item] = digest.pending(conn, pid)  # no precise copy: the lead's own centre, marked approximate
+    assert item.listing.location_approx and item.station_name == "Centre Station"
+
+
 def test_digest_skips_a_copy_of_a_flat_sent_before_the_groups_existed(conn):
     pid = profile(conn)
     store(conn, flat())
@@ -374,3 +434,25 @@ def test_a_reused_commute_over_the_limit_drops_the_copy_too(conn):
     planner = FakePlanner()
     refresh_commutes(conn, [Profile(pid, "Flats", Criteria.from_dict(crit))], planner)
     assert planner.calls == 0 and db.profile_matches(conn, pid) == {}
+
+
+def test_commutes_are_never_copied_from_or_to_a_district_centre(conn):
+    crit = {"kinds": ["whole"], "commutes": [{"label": "Work", "lat": WORK.lat, "lng": WORK.lng, "max_minutes": 40}]}
+    pid = profile(conn, crit)
+    # One flat: a precise pin ~30m from the district centre the alert copy was put on.
+    store(conn, flat(lat=51.54625, lng=-0.07500, raw={"agent_ref": "AB1234"}),
+          alert_flat(raw={"agent_ref": "AB1234"}))
+    for lid in ("rightmove:1", "zoopla:5"):
+        db.record_match(conn, pid, lid, ["commute"])
+    dedupe.link_pending(conn)
+    assert groups(conn) == [{"rightmove:1", "zoopla:5"}]
+    db.save_commute(conn, "rightmove:1", WORK.key, 30, "Victoria line")
+    assert dedupe.reuse_commutes(conn, "zoopla:5") == 0
+    conn.execute("delete from commutes")
+    db.save_commute(conn, "zoopla:5", WORK.key, 30, "Victoria line")
+    assert dedupe.reuse_commutes(conn, "rightmove:1") == 0
+
+    conn.execute("delete from commutes")
+    planner = FakePlanner()
+    refresh_commutes(conn, [Profile(pid, "Flats", Criteria.from_dict(crit))], planner)
+    assert planner.calls == 2  # each copy is looked up from its own point

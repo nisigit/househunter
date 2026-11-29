@@ -84,8 +84,8 @@ def pending(conn, profile_id: int) -> list[Item]:
         flats.setdefault(flat_key(r), []).append(r)
     group_ids = list({r["group_id"] for r in rows if r["group_id"] is not None})
     members: dict[str, list[dict]] = {}
-    for r in conn.execute("select id, group_id, source, url, price_pcm from listings where group_id = any(%s)",
-                          (group_ids,)):
+    for r in conn.execute("""select id, group_id, source, url, price_pcm, lat, lng, location_approx, station_name,
+                                    station_m from listings where group_id = any(%s)""", (group_ids,)):
         members.setdefault(flat_key(r), []).append(r)
     commutes = db.commutes_for(conn, [r["id"] for r in rows])
     items = []
@@ -93,9 +93,21 @@ def pending(conn, profile_id: int) -> list[Item]:
         r = min(matched, key=lead_order)
         copies = sorted((Copy(c["source"], c["url"], c["price_pcm"]) for c in members.get(key, []) if c["id"] != r["id"]),
                         key=lambda c: (c.price_pcm, c.source))
-        items.append(Item(db.listing_from_row(r), r["unverified"], r["station_name"], r["station_m"],
+        lst, place = db.listing_from_row(r), place_of(r, members.get(key, []))
+        lst.lat, lst.lng, lst.location_approx = place["lat"], place["lng"], place["location_approx"]
+        items.append(Item(lst, r["unverified"], place["station_name"], place["station_m"],
                           commutes.get(r["id"], {}), copies, [x["id"] for x in matched]))
     return items
+
+
+def place_of(lead: dict, members: list[dict]) -> dict:
+    """Where the flat is: the lead's own pin, unless that's only a postcode district's centre (an email
+    alert's copy) and another site's copy has the home's pin; then that copy's pin and nearest station.
+    The web app's card and map pin do the same (placeOf in web/lib/data.ts)."""
+    if lead["lat"] is not None and not lead["location_approx"]:
+        return lead
+    return next((m for m in members if m["id"] != lead["id"] and m["lat"] is not None and m["lng"] is not None
+                 and not m["location_approx"]), lead)
 
 
 def flat_key(row: dict) -> str:
