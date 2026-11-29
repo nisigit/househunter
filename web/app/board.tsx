@@ -156,7 +156,7 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
         <h3 className="what">
           <a href={item.url} target="_blank" rel="noreferrer">{describe(item, criteria)}</a>
         </h3>
-        {item.address && <p className="address">{item.address}</p>}
+        {item.address && <p className="address">{item.address}{item.locationApprox && <span className="muted"> · approximate location</span>}</p>}
         {item.stationName && item.stationM != null && (
           <p className="station">
             <span className="modes" aria-hidden>

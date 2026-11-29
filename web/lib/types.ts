@@ -52,6 +52,7 @@ export type Item = {
   pricePeriod: string
   lat: number | null
   lng: number | null
+  locationApprox: boolean // lat/lng is the postcode district's centre (email alerts), not the home
   address: string | null
   bedrooms: number | null
   propertyType: string | null

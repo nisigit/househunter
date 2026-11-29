@@ -37,7 +37,7 @@ UNVERIFIED = {
     "bedrooms": "bedrooms unknown",
     "area": "exact location unknown",
     "station": "station distance unknown",
-    "commute": "commute time not checked yet",
+    "commute": "commute time not confirmed",
 }
 
 
@@ -100,6 +100,12 @@ def price_line(lst: Listing) -> str:
     return s
 
 
+def address_line(lst: Listing) -> str | None:
+    if not lst.address:
+        return None
+    return f"{lst.address} (approximate location)" if lst.location_approx else lst.address
+
+
 def station_line(item: Item) -> str | None:
     if item.station_name is None or item.station_m is None:
         return None
@@ -147,7 +153,7 @@ def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, to
     for it in items:
         lst = it.listing
         lines += [f"{price_line(lst)} · {what(lst, c)}", lst.title]
-        lines += [x for x in [lst.address, station_line(it)] if x] + commute_lines(it, c)
+        lines += [x for x in [address_line(lst), station_line(it)] if x] + commute_lines(it, c)
         extra = facts(lst, today) + [UNVERIFIED.get(u, u) for u in it.unverified]
         if extra:
             lines.append(" · ".join(extra))
@@ -164,7 +170,7 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
         img = (f'<a href="{escape(lst.url)}"><img src="{escape(lst.image_url)}" width="160" alt="" '
                f'style="display:block;width:160px;height:120px;object-fit:cover;border-radius:6px"></a>'
                if lst.image_url and lst.image_url.startswith("https://") else "")
-        details = [escape(x) for x in [lst.address, station_line(it)] if x]
+        details = [escape(x) for x in [address_line(lst), station_line(it)] if x]
         details += [f'<b style="color:#1a1a1a;font-weight:600">{escape(x)}</b>' for x in commute_lines(it, c)]
         extra = " · ".join(escape(x) for x in facts(lst, today))
         warn = " · ".join(escape(UNVERIFIED.get(u, u)) for u in it.unverified)

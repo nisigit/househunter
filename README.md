@@ -1,7 +1,7 @@
 # househunter
 
-Personal London rental aggregator: collects new listings from Rightmove and SpareRoom (more sources via
-email alerts later), stores them in Postgres, and matches them against saved search profiles — price,
+Personal London rental aggregator: collects new listings from Rightmove and SpareRoom (scraped) and Zoopla and
+OpenRent (from their email alerts), stores them in Postgres, and matches them against saved search profiles — price,
 bedrooms or room details (en-suite, number of sharers, bills), areas, and distance to the nearest TfL station.
 
 First-time setup (Supabase database, a dedicated Gmail, your search profiles, a first cloud run):
@@ -26,6 +26,42 @@ Locally: put `DATABASE_URL` and `SITE_PASSWORD` in `web/.env.local`, then `cd we
 Map tiles: [OpenFreeMap](https://openfreemap.org), © OpenStreetMap contributors.
 
 Tests: `uv run pytest` (database tests need `TEST_DATABASE_URL`; see `tests/test_db.py`).
+
+## Zoopla and OpenRent email alerts
+
+Both sites block GitHub's servers, so househunter reads their saved-search alert emails instead. Each poll
+opens the mailbox read-only over IMAP, looks only at mail from `zoopla.co.uk` and `openrent.co.uk` that the
+mail server authenticated (DKIM/DMARC), fetches it without marking it read, and never moves, flags or deletes
+anything. Each mail is read once (a checkpoint per source in the `alert_checkpoints` table); the first poll
+looks back 14 days. Listings get their email's price, bedrooms, type, address and photo; anything missing is
+flagged as unconfirmed rather than ruled out. They're located by postcode via [postcodes.io](https://postcodes.io):
+alerts usually give only the district (e.g. "E8"), so the pin is the district's centre, and area, station
+distance and commute are shown as unconfirmed for those (a listing is dropped only if it's far outside even
+allowing for that).
+
+One-time setup (`scripts/setup-wizard.sh` walks you through it):
+
+1. **Mailbox.** By default alerts go to the Gmail that sends your digests (`GMAIL_ADDRESS`,
+   `GMAIL_APP_PASSWORD`). IMAP is always on for personal Gmail accounts; if your account still shows an
+   "IMAP access" option (Gmail → Settings → See all settings → Forwarding and POP/IMAP), set it to
+   "Enable IMAP" and save. Mail must stay in the Inbox: don't archive it or filter it elsewhere before a poll
+   has read it (or set `ALERTS_IMAP_FOLDER`, e.g. `[Gmail]/All Mail`).
+2. **Zoopla.** Sign in at [zoopla.co.uk](https://www.zoopla.co.uk) with the alerts address (register it if
+   needed), search **To rent** with your area, price and bedrooms, and on the results page click
+   **Create email alert** (top right). Name it, set the frequency to **Instant**, and click
+   **Save your search and alert**. Change it later from the bell icon next to the saved search. Keep searches a
+   little broad: househunter does the fine filtering.
+3. **OpenRent.** Sign in at [openrent.co.uk](https://www.openrent.co.uk) with the alerts address, search for
+   your area with your price and bedroom limits, and click the green **Create Email Alert** button on the
+   results page. If it asks how often, choose **Instant** (OpenRent may batch alerts to about once a day).
+4. **Optional: a separate mailbox.** To keep alerts out of the digest Gmail, add GitHub secrets
+   `ALERTS_IMAP_ADDRESS` and `ALERTS_IMAP_PASSWORD` (an app password for Gmail), and point the alerts there
+   instead. Other providers: also set `ALERTS_IMAP_HOST` (default `imap.gmail.com`) when running locally, or
+   add it to `poll.yml`. The provider must add `Authentication-Results` headers (Gmail, Outlook and Fastmail do).
+
+Locally, `uv run python -m househunter.run --dry-run --sources zoopla openrent` reads the last 14 days of alerts
+(same env vars) and prints what matches, without a database. A poll fails visibly if alert mail arrives that
+it can't read (unauthenticated, or a layout it doesn't recognise); the log shows counts only.
 
 Source reachability findings: [`spikes/FINDINGS.md`](spikes/FINDINGS.md).
 

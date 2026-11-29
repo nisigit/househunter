@@ -27,6 +27,12 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           TFL_APP_KEY: ${{ secrets.TFL_APP_KEY }}   # optional: raises TfL's rate limit for commute lookups
+          # Zoopla/OpenRent alert emails are read (read-only, IMAP) from the digest Gmail, or from
+          # ALERTS_IMAP_ADDRESS/PASSWORD if set. Without any of these the alert sources are skipped.
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERTS_IMAP_ADDRESS: ${{ secrets.ALERTS_IMAP_ADDRESS }}
+          ALERTS_IMAP_PASSWORD: ${{ secrets.ALERTS_IMAP_PASSWORD }}
       # Runs even if one source failed, so matches from the others still go out.
       - if: success() || failure()
         run: uv run python -m househunter.digest

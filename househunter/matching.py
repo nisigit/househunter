@@ -2,15 +2,23 @@
 
 A criterion the listing has no data for doesn't reject it: it's recorded in `unverified`
 so the UI can flag it (e.g. "en-suite not confirmed"). A criterion with data that fails rejects.
+
+An approximate location (a postcode district's centre, from email alerts) can't confirm an area, station
+distance or commute, so those are flagged; it rejects only when even the most generous reading fails.
 """
 
 from dataclasses import dataclass, field
 from datetime import date
 
 from househunter.commute import Destination
-from househunter.geo import haversine_m, point_in_polygon
+from househunter.geo import distance_to_ring_m, haversine_m, point_in_polygon
 from househunter.models import Kind, Listing, RoomOption
 from househunter.sources import SourceQuery
+
+# How far a home can be from its postcode district's centre. Inner London districts are 1-3km across,
+# outer ones larger; this errs towards keeping a listing (flagged) over dropping it.
+APPROX_M = 2500
+APPROX_COMMUTE_MIN = 15  # commute time slack for the same uncertainty
 
 
 @dataclass
@@ -28,9 +36,15 @@ class Area:
         if lst.lat is None or lst.lng is None:
             return None
         if self.polygon:
-            return point_in_polygon(lst.lat, lst.lng, self.polygon)
+            inside = point_in_polygon(lst.lat, lst.lng, self.polygon)
+            if lst.location_approx:  # unknown, unless the district centre is well outside
+                return None if inside or distance_to_ring_m(lst.lat, lst.lng, self.polygon) <= APPROX_M else False
+            return inside
         if self.center and self.radius_m:
-            return haversine_m(lst.lat, lst.lng, self.center[1], self.center[0]) <= self.radius_m
+            d = haversine_m(lst.lat, lst.lng, self.center[1], self.center[0])
+            if lst.location_approx:
+                return None if d <= self.radius_m + APPROX_M else False
+            return d <= self.radius_m
         return None
 
 
@@ -129,7 +143,13 @@ def match(lst: Listing, c: Criteria, station_m: float | None = None,
                 fail("outside areas")
 
     if c.max_station_m is not None:
-        if station_m is None:
+        if station_m is not None and lst.location_approx:
+            # The home's nearest station is at least station_m - APPROX_M away.
+            if station_m - APPROX_M > c.max_station_m:
+                fail(f"station {station_m:.0f}m from district centre")
+            else:
+                m.unverified.append("station")
+        elif station_m is None:
             m.unverified.append("station")
         elif station_m > c.max_station_m:
             fail(f"station {station_m:.0f}m")
@@ -141,11 +161,11 @@ def match(lst: Listing, c: Criteria, station_m: float | None = None,
         if dest.max_minutes is None:
             continue  # shown, not filtered on
         minutes = (commute_minutes or {}).get(dest.key)
-        if minutes is None:
-            if "commute" not in m.unverified:
-                m.unverified.append("commute")
-        elif minutes > dest.max_minutes:
+        slack = APPROX_COMMUTE_MIN if lst.location_approx else 0
+        if minutes is not None and minutes > dest.max_minutes + slack:
             fail(f"{dest.label} {minutes} min")
+        elif (minutes is None or lst.location_approx) and "commute" not in m.unverified:
+            m.unverified.append("commute")
 
     return m
 

@@ -37,6 +37,7 @@ class Listing:
     price_period: Period
     lat: float | None = None
     lng: float | None = None
+    location_approx: bool = False  # lat/lng is a postcode district's centre, not the home (email alerts)
     address: str | None = None
     outcode: str | None = None  # e.g. "E8"
     bedrooms: int | None = None  # whole properties: 0 = studio. Rooms: bedrooms in the property, if known.

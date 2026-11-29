@@ -4,9 +4,11 @@ import os
 
 import pytest
 
-from househunter import db, run
+from househunter import alerts, db, run
 from househunter.matching import Criteria
 from househunter.models import Listing
+from tests.alert_mail import FakeIMAP, openrent_mail, zoopla_card, zoopla_mail
+from tests.test_alerts import SETTINGS, StubGeocoder
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
@@ -38,7 +40,7 @@ class FakeSource:
 @pytest.fixture
 def conn(monkeypatch):
     c = db.connect(URL)
-    c.execute("drop table if exists matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists alert_checkpoints, commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     yield c
     c.close()
@@ -81,3 +83,82 @@ def test_user_actions_survive_rematch(conn, monkeypatch):
     conn.execute("update matches set state = 'shortlisted'")
     run.poll_source("fake", [p], conn, max_details=10)
     assert matched(conn) == {"fake:1"}  # shortlisted by the user: kept even though it no longer matches
+
+
+# ── Alert emails through the whole pipeline ─────────────────────────────────
+
+def alert_source(conn, imap, geocoder=None, name="zoopla"):
+    return alerts.AlertSource(name, SETTINGS, alerts.DbCheckpoints(conn), geocoder or StubGeocoder(), connect=imap)
+
+
+def test_alert_emails_store_locate_match_and_checkpoint(conn):
+    imap = FakeIMAP({
+        11: zoopla_mail([zoopla_card("99000101", "&pound;1,500 pcm", "1 bed flat to rent", "Lantern Row, E8"),
+                         zoopla_card("99000102", "&pound;2,600 pcm", "2 bed flat to rent", "Quill Street, E9")]),
+        12: openrent_mail([("9900101", "1 Bed Flat, Testbed Road, N1 7ZZ - £1,450")]),
+    })
+    geocoder = StubGeocoder()  # districts -> (51.546, -0.075); full postcodes -> (51.5301, -0.1001)
+    p = profile(conn, {"kinds": ["whole"], "max_price_pcm": 2000, "max_station_m": 1000,
+                       "areas": [{"center": [-0.075, 51.55], "radius_m": 1500}]})
+
+    def poll(name):
+        return run.poll_source(name, [p], conn, module=alert_source(conn, imap, geocoder, name))
+
+    poll("zoopla")
+    poll("openrent")
+    rows = {r["id"]: r for r in conn.execute("select * from listings")}
+    assert set(rows) == {"zoopla:99000101", "zoopla:99000102", "openrent:9900101"}
+    z, o = rows["zoopla:99000101"], rows["openrent:9900101"]
+    assert (z["lat"], z["location_approx"], z["detail_fetched"]) == (51.546, True, True)
+    assert z["station_name"] is not None and z["image_url"].startswith("https://lid.zoocdn.com/")
+    assert (o["lat"], o["location_approx"]) == (51.5301, False)  # full postcode: precise
+    assert rows["zoopla:99000102"]["lat"] is None  # over every profile's budget: never looked up
+    m = {r["listing_id"]: r["unverified"] for r in conn.execute("select listing_id, unverified from matches")}
+    assert set(m) == {"zoopla:99000101"}  # the OpenRent flat is precisely outside the area
+    assert set(m["zoopla:99000101"]) == {"area", "station"}  # approximate: flagged, not confirmed
+    assert db.alert_checkpoint(conn, "zoopla", SETTINGS.key) == (7, 11)
+    assert db.alert_checkpoint(conn, "openrent", SETTINGS.key) == (7, 12)
+    assert [r["new"] for r in conn.execute("select new from runs order by id")] == [2, 1]
+
+    # A price-reduced alert for a stored listing updates its price; nothing is read twice.
+    imap.messages[13] = zoopla_mail([zoopla_card("99000101", "&pound;1,400 pcm", "1 bed flat to rent",
+                                                 "Lantern Row, E8", reduced="Reduced by &pound;100 pcm")])
+    poll("zoopla")
+    row = conn.execute("select price_pcm, price_history from listings where id = 'zoopla:99000101'").fetchone()
+    assert row["price_pcm"] == 1400 and [h["price_pcm"] for h in row["price_history"]] == [1500]
+    assert [r["seen"] for r in conn.execute("select seen from runs where source = 'zoopla' order by id")] == [2, 1]
+    assert db.alert_checkpoint(conn, "zoopla", SETTINGS.key) == (7, 13)
+
+
+def test_alert_listing_located_on_a_later_poll_after_an_outage(conn):
+    imap = FakeIMAP({1: zoopla_mail([zoopla_card("99000201", "&pound;1,500 pcm", "1 bed flat to rent",
+                                                 "Lantern Row, E8")])})
+    p = profile(conn, {"kinds": ["whole"], "max_station_m": 1000})
+    for fail in (True, False):
+        run.poll_source("zoopla", [p], conn, module=alert_source(conn, imap, StubGeocoder(fail=fail)))
+        row = conn.execute("select lat, detail_fetched from listings").fetchone()
+        assert (row["lat"] is None, row["detail_fetched"]) == (fail, not fail)
+    assert matched(conn) == {"zoopla:99000201"}
+
+
+def test_mailbox_failure_leaves_other_sources_running(conn, monkeypatch, caplog):
+    assert run.poll_source("zoopla", [], conn, module=alert_source(conn, FakeIMAP(password="wrong"))) == []
+    assert conn.execute("select error from runs").fetchone()["error"] == "AlertsError: mailbox: OSError"
+    assert "inbox@example.invalid" not in caplog.text and "Invalid credentials" not in caplog.text
+    monkeypatch.setitem(run.SOURCES, "fake", FakeSource([["1"]]))
+    run.poll_source("fake", [], conn)
+    assert conn.execute("select count(*) from listings").fetchone()["count"] == 1
+
+
+def test_main_skips_alerts_without_a_mailbox(conn, monkeypatch, caplog):
+    for key in ("ALERTS_IMAP_ADDRESS", "ALERTS_IMAP_PASSWORD", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setitem(run.SOURCES, "fake", FakeSource([["1"]]))
+    monkeypatch.setattr("sys.argv", ["run", "--sources", "fake", "zoopla", "openrent"])
+    caplog.set_level("INFO")
+    with pytest.raises(SystemExit) as e:
+        run.main()
+    assert e.value.code == 0
+    assert "no mailbox configured" in caplog.text
+    assert [r["source"] for r in conn.execute("select source from runs")] == ["fake"]

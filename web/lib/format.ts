@@ -57,7 +57,7 @@ export const UNVERIFIED: Record<string, string> = {
   bedrooms: 'Bedrooms unknown',
   area: 'Exact location unknown',
   station: 'Station distance unknown',
-  commute: 'Commute time not checked yet',
+  commute: 'Commute time not confirmed',
 }
 
 export const SOURCES: Record<string, string> = {

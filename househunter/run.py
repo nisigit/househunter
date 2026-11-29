@@ -12,18 +12,20 @@ from pathlib import Path
 
 from datetime import date
 
-from househunter import db
+from househunter import alerts, db
 from househunter.logs import setup_logging
 from househunter.commute import Planner, next_weekday
 from househunter.geo import nearest_station
 from househunter.http import Blocked, Client
 from househunter.matching import Criteria, coarse_match, match
 from househunter.models import Listing
+from househunter.postcodes import Geocoder
 from househunter.sources import SourceQuery, rightmove, spareroom
 
 log = logging.getLogger("househunter")
 
 SOURCES = {"rightmove": rightmove, "spareroom": spareroom}
+ALERT_SOURCES = list(alerts.PARSERS)  # read from alert emails (househunter/alerts), not scraped
 
 
 @dataclass
@@ -59,9 +61,10 @@ def station_for(lst: Listing) -> tuple[dict | None, float | None]:
 
 
 def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 5,
-                max_details: int = 40) -> list[tuple[Profile, Listing, list[str]]]:
-    """Returns new matches as (profile, listing, unverified criteria)."""
-    module = SOURCES[name]
+                max_details: int = 40, module=None) -> list[tuple[Profile, Listing, list[str]]]:
+    """Returns new matches as (profile, listing, unverified criteria). `module`: anything with collect and
+    enrich, for sources that aren't plain modules (alert emails); defaults to SOURCES[name]."""
+    module = module or SOURCES[name]
     client = Client()
     known = db.known_ids(conn, name) if conn else set()
     prior = frozenset(known)  # pagination stops on listings known *before* this run
@@ -201,7 +204,7 @@ def refresh_commutes(conn, profiles: list[Profile], planner: Planner, budget: in
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sources", nargs="+", default=list(SOURCES), choices=list(SOURCES))
+    ap.add_argument("--sources", nargs="+", default=[*SOURCES, *ALERT_SOURCES], choices=[*SOURCES, *ALERT_SOURCES])
     ap.add_argument("--max-pages", type=int, default=5)
     ap.add_argument("--max-details", type=int, default=40)
     ap.add_argument("--max-commutes", type=int, default=120, help="TfL journey lookups per run")
@@ -222,8 +225,19 @@ def main() -> None:
             log.warning("no active profiles; collecting without matching")
 
     failed = False
+    mailbox = alerts.Settings.from_env()
+    if mailbox is None and set(args.sources) & set(ALERT_SOURCES):
+        log.info("alerts: no mailbox configured (ALERTS_IMAP_* or GMAIL_*); skipping %s",
+                 ", ".join(n for n in args.sources if n in ALERT_SOURCES))
+    checkpoints = alerts.DbCheckpoints(conn) if conn else alerts.MemoryCheckpoints()
+    geocoder = Geocoder()  # shared, so each postcode is looked up once per poll
     for name in args.sources:
-        found = poll_source(name, profiles, conn, args.max_pages, args.max_details)
+        module = None
+        if name in ALERT_SOURCES:
+            if mailbox is None:
+                continue
+            module = alerts.AlertSource(name, mailbox, checkpoints, geocoder)
+        found = poll_source(name, profiles, conn, args.max_pages, args.max_details, module)
         if args.dry_run:
             for _, lst, unverified in found:
                 flag = f"  [unverified: {', '.join(unverified)}]" if unverified else ""
