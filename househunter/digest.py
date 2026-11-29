@@ -22,10 +22,12 @@ from househunter import db
 from househunter.logs import setup_logging
 from househunter.matching import Criteria, eligible_rooms
 from househunter.models import Listing
+from househunter.trigger import INSTALL_COMMAND
 
 log = logging.getLogger("househunter.digest")
 
 MAX_PER_EMAIL = 40  # keeps the email under Gmail's ~100KB clipping limit; the rest go in the next one
+TOKEN_WARNING_DAYS = 14  # warn this long before the GitHub token that starts each poll expires
 WALK_M_PER_MIN = 80
 DETOUR = 1.3  # streets vs straight line
 
@@ -195,7 +197,19 @@ def subject(profile_name: str, items: list[Item]) -> str:
     return f"{profile_name}: {n} new match{'es' if n != 1 else ''}, from {money(cheapest)} pcm"
 
 
-def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, today: date) -> str:
+def token_notice(conn, today: date) -> str | None:
+    """A footer warning when the token that starts each poll (househunter/trigger.py) expires soon: after that,
+    polls and these emails stop with no other sign."""
+    expires = db.poll_token_expiry(conn)
+    if expires is None or (days := (expires.date() - today).days) > TOKEN_WARNING_DAYS:
+        return None
+    when = f"expired on {expires:%-d %B}" if days < 0 else f"expires on {expires:%-d %B}"
+    return (f"The GitHub token that starts each poll {when}; polling stops then. Make a new token and run: "
+            f"{INSTALL_COMMAND}")
+
+
+def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, today: date,
+                notice: str | None = None) -> str:
     lines = [f"{len(items)} new for '{profile_name}'", ""]
     for it in items:
         lst = it.listing
@@ -208,10 +222,13 @@ def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, to
         lines += [f"{also_label(c)}: {c.url}" for c in it.copies] + [""]
     if more:
         lines.append(f"{more} more in the next email.")
+    if notice:
+        lines.append(f"⚠ {notice}")
     return "\n".join(lines)
 
 
-def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, today: date) -> str:
+def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, today: date,
+                notice: str | None = None) -> str:
     cards = []
     for it in items:
         lst = it.listing
@@ -239,24 +256,27 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
   </td></tr></table>
 </td></tr>""")
     footer = f"{more} more in the next email. " if more else ""
+    warning = (f'<tr><td style="font:600 14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#a15c00;'
+               f'padding-top:12px">⚠ {escape(notice)}</td></tr>' if notice else "")
     return f"""<!doctype html><html><body style="margin:0;padding:16px;background:#fff">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px">
 <tr><td style="font:600 20px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding-bottom:4px">
  {len(items)} new for ‘{escape(profile_name)}’</td></tr>
 {"".join(cards)}
+{warning}
 <tr><td style="font:12px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#888;padding-top:12px">
  {footer}Walking times are estimates from straight-line distance. Station data: Powered by TfL Open Data.
 </td></tr></table></body></html>"""
 
 
 def build_message(sender: str, to: str, profile_name: str, items: list[Item], c: Criteria, more: int,
-                  today: date) -> EmailMessage:
+                  today: date, notice: str | None = None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = formataddr(("househunter", sender))
     msg["To"] = to
     msg["Subject"] = subject(profile_name, items)
-    msg.set_content(render_text(profile_name, items, c, more, today))
-    msg.add_alternative(render_html(profile_name, items, c, more, today), subtype="html")
+    msg.set_content(render_text(profile_name, items, c, more, today, notice))
+    msg.add_alternative(render_html(profile_name, items, c, more, today, notice), subtype="html")
     return msg
 
 
@@ -275,6 +295,7 @@ def send_digests(conn, sender_address: str, send: Callable[[EmailMessage], None]
     """Returns False if any profile failed. A failed send leaves its matches unsent for next time.
     mark=False (previews) leaves everything unsent."""
     today = today or date.today()
+    notice = token_notice(conn, today)
     ok = True
     for p in db.active_profiles(conn):
         items = pending(conn, p["id"])
@@ -285,7 +306,7 @@ def send_digests(conn, sender_address: str, send: Callable[[EmailMessage], None]
             continue
         batch, more = items[:MAX_PER_EMAIL], max(0, len(items) - MAX_PER_EMAIL)
         msg = build_message(sender_address, p["email"], p["name"], batch, Criteria.from_dict(p["criteria"]),
-                            more, today)
+                            more, today, notice)
         try:
             send(msg)
         except (smtplib.SMTPException, OSError) as e:
