@@ -63,9 +63,9 @@ export function Board({ profileId, criteria, initialItems, today }: {
   }
   const move = (id: string, state: MatchState) => update(id, { state }, () => setState(profileId, id, state))
   const saveNotes = (id: string, notes: string) => update(id, { notes }, () => setNotes(profileId, id, notes))
-  // "Not the same flat": the copy becomes its own card in To review (if it matched); never grouped again.
+  // "Not the same flat": the copy becomes its own card in the same tab (if it matched); never grouped again.
   function split(copyId: string) {
-    if (!confirm('Show this as a different flat? It goes to To review, and the two won’t be grouped again.')) return
+    if (!confirm('Show this as a different flat? It gets its own card, and the two won’t be grouped again.')) return
     setError(null)
     startTransition(async () => {
       try { setItems(await splitListing(profileId, copyId)) } catch {

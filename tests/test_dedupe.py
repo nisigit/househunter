@@ -206,9 +206,8 @@ def test_split_stays_split(conn):
     conn.execute("update matches set state = 'hidden'")
     conn.execute("select split_listing('spareroom:9')")
     assert groups(conn) == [{"rightmove:1", "zoopla:5"}]
-    # The split-off flat had the group's state and email; as a different flat it goes back to review, unsent.
-    assert [i.listing.id for i in digest.pending(conn, pid)] == ["spareroom:9"]
-    assert conn.execute("select state from matches where listing_id = 'rightmove:1'").fetchone()["state"] == "hidden"
+    # Which copy the user acted on can't be told apart, so both keep the group's state, side by side.
+    assert {r["state"] for r in conn.execute("select state from matches")} == {"hidden"}
     conn.execute("select split_listing('zoopla:5')")  # the last pair: nobody left in the group
     assert groups(conn) == []
     assert conn.execute("select count(*) from listing_splits").fetchone()["count"] == 3
@@ -223,6 +222,15 @@ def test_a_listing_like_both_halves_of_a_split_joins_neither(conn):
     dedupe.link_pending(conn)
     conn.execute("select split_listing('spareroom:9')")
     store(conn, flat("zoopla", "5"))  # looks like both; the user said those two are different flats
+    db.touch(conn, flat())  # and the split listing is re-sighted in the same poll, so it's checked too
+    dedupe.link_pending(conn)
+    assert groups(conn) == []
+
+
+def test_an_ad_that_fits_two_different_flats_joins_neither(conn):
+    # Flat 2 and Flat 3 at one address and rent; a third site's ad without a flat number could be either.
+    store(conn, flat(address="Flat 2, Example Road, London E8"), spareroom(address="Flat 3, Example Road, E8"),
+          flat("zoopla", "5"))
     dedupe.link_pending(conn)
     assert groups(conn) == []
 

@@ -16,12 +16,12 @@ Two listings are the same flat only if all of these hold (`mismatch` returns the
 - something positive pins the location: both pins precise and within 40m (whole properties only: a house
   share often lets identical rooms at one rent), the same full postcode, or the same agent reference.
 
-On top of the pair rules, a match must be unambiguous both ways: the listing has exactly one look-alike on
-the other site, and that one has no other look-alike on this listing's site. Two identical flats in one
-block at one price, both on Rightmove, so never merge with a Zoopla ad that could be either. A listing joins
-an existing group only if it passes the pair rules against every member. Pairs the user split apart
-(`listing_splits`) never merge again, and a listing that looks like both halves of such a pair joins neither.
-Groups are never broken up automatically; "Not the same flat" in the web app is the undo.
+On top of the pair rules, a merge must be unambiguous: the two listings have exactly the same look-alikes
+(counting each other), so every listing in that neighbourhood looks like every other, and the user split
+none of them apart (`listing_splits`). Two identical flats in one block at one price, both on Rightmove,
+so never merge with a Zoopla ad that could be either; nor does an ad that fits both "Flat 2" and "Flat 3".
+A listing joins an existing group only if it passes the pair rules against every member. Groups are never
+broken up automatically; "Not the same flat" in the web app is the undo.
 
 Titles aren't compared: Rightmove's are generic ("2 bedroom flat") and SpareRoom's are the advertiser's
 headline, so they say nothing either way. A source that exposes the agent's own reference can put it in
@@ -233,8 +233,8 @@ class Pool:
             b.sort(key=lambda f: f.price_pcm)
         self.prices = {k: [f.price_pcm for f in b] for k, b in self.buckets.items()}
 
-    def look_alikes(self, me: Facts, source: str | None = None) -> list[Facts]:
-        """Listings that pass the pair rules with `me`, optionally only from `source`."""
+    def look_alikes(self, me: Facts) -> list[Facts]:
+        """Listings that pass the pair rules with `me`."""
         oc = _outcode(me)
         keys = [(me.kind, oc), (me.kind, None)] if oc else [k for k in self.buckets if k[0] == me.kind]
         tol = price_tolerance(me.price_pcm, me.price_pcm) + 1
@@ -242,7 +242,7 @@ class Pool:
         for k in keys:
             bucket, prices = self.buckets.get(k, []), self.prices.get(k, [])
             for f in bucket[bisect_left(prices, me.price_pcm - 2 * tol):bisect_right(prices, me.price_pcm + 2 * tol)]:
-                if f.id != me.id and (source is None or f.source == source) and same_flat(me, f):
+                if f.id != me.id and same_flat(me, f):
                     out.append(f)
         return out
 
@@ -270,24 +270,17 @@ def link_pending(conn) -> int:
 
 
 def link(conn, pool: Pool, me: Facts) -> int:
-    """Join `me` with its unambiguous look-alike on each other site. Returns how many merges happened."""
-    by_source: dict[str, list[Facts]] = defaultdict(list)
-    for f in pool.look_alikes(me):
-        by_source[f.source].append(f)
-    chosen = []
-    for source in sorted(by_source):
-        if len(by_source[source]) > 1:
-            continue  # several look-alikes on that site: can't tell which is this flat
-        other = by_source[source][0]
-        if any(f.id != me.id for f in pool.look_alikes(other, source=me.source)):
-            continue  # it has another look-alike on this site
-        chosen.append(other)
-    if len(chosen) > 1 and conn.execute(
-            "select 1 from listing_splits where a = any(%(x)s) and b = any(%(x)s) limit 1",
-            {"x": [f.id for f in chosen]}).fetchone():
-        return 0  # it looks like two listings the user said are different flats: it can't be both
-    return sum(join(conn, me.id, other.id) for other in chosen
-               if me.group_id is None or other.group_id != me.group_id)
+    """Join `me` with each look-alike that has exactly the same look-alikes (counting each other), unless
+    the user split two of them apart. Anything less is ambiguous: a third ad that looks like both flat 2
+    and flat 3, two look-alikes on one site, a chain where A~B and B~C but not A~C. Returns merges made."""
+    near = {f.id: f for f in pool.look_alikes(me)}
+    hood = set(near) | {me.id}
+    if not near or conn.execute("select 1 from listing_splits where a = any(%(x)s) and b = any(%(x)s) limit 1",
+                                {"x": list(hood)}).fetchone():
+        return 0
+    return sum(join(conn, me.id, other.id) for other in near.values()
+               if (me.group_id is None or other.group_id != me.group_id)
+               and {f.id for f in pool.look_alikes(other)} | {other.id} == hood)
 
 
 def join(conn, a_id: str, b_id: str) -> int:

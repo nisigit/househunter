@@ -110,8 +110,9 @@ create table if not exists listing_splits (
     check (a < b)
 );
 alter table listing_splits enable row level security;
--- "Not the same flat" in the web app: take a listing out of its group, for good. Its matches go back to
--- "to review" and unsent: the state and the email were the group's, and this is a different flat.
+-- "Not the same flat" in the web app: take a listing out of its group, for good. Both flats keep the
+-- group's review state and sent mark: which listing the user acted on (or was emailed) can't be told apart,
+-- so the split shows both, side by side in the same tab, for the user to sort out.
 create or replace function split_listing(listing text) returns void language plpgsql as $$
 declare g bigint;
 begin
@@ -125,7 +126,6 @@ begin
         select least(listing, id), greatest(listing, id) from listings where group_id = g and id <> listing
         on conflict do nothing;
     update listings set group_id = null where id = listing;
-    update matches set state = 'new', notified_at = null where listing_id = listing;
     update listings set group_id = null where group_id = g and (select count(*) from listings where group_id = g) < 2;
 end $$;
 -- Only the web app (table owner) calls it; keep it off Supabase's Data API roles.
