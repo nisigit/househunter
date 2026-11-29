@@ -31,7 +31,8 @@ create function vault.update_secret(secret_id uuid, new_secret text default null
 
 create table cron.job (jobid bigserial primary key, jobname text unique, schedule text, command text,
                        active boolean not null default true);
-create table cron.job_run_details (jobid bigint, status text, start_time timestamptz, return_message text);
+create table cron.job_run_details (runid bigserial, jobid bigint, status text, start_time timestamptz,
+                                   return_message text);
 create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as $$
     insert into cron.job (jobname, schedule, command) values (job_name, schedule, command)
     on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;
@@ -163,6 +164,17 @@ def test_rejected_dispatch_keeps_the_working_token_and_schedules_nothing(conn):
     assert db.poll_token_expiry(conn) == EXPIRES
 
 
+def test_interrupted_install_puts_the_old_token_back(conn, monkeypatch):
+    install(conn)
+
+    def interrupted(*a, **kw):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(trigger, "dispatch_once", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        install(conn, "github_pat_test_two", None)
+    assert secrets(conn) == [("househunter_github_token", TOKEN)]
+
+
 def test_no_response_is_a_failure(conn):
     conn.execute("delete from net.reply")
     assert trigger.dispatch_once(conn, trigger.dispatch_sql("someone/househunter"), timeout=0,
@@ -176,7 +188,12 @@ def test_no_response_is_a_failure(conn):
 def test_status_then_uninstall(conn):
     install(conn)
     db.start_run(conn, "rightmove")
+    conn.execute("""insert into cron.job_run_details (jobid, status, start_time, return_message)
+                    select jobid, 'succeeded', '2027-11-01 06:07+00', '1 row' from cron.job""")
+    conn.execute("""insert into cron.job_run_details (jobid, status, start_time, return_message)
+                    select jobid, 'failed', null, 'connection failed' from cron.job""")
     lines = "\n".join(trigger.status_lines(conn, today=date(2027, 11, 1)))
+    assert "run (never started): failed (connection failed)\n  run 2027-11-01 06:07 UTC: succeeded" in lines
     assert "cron job househunter-poll: '7,37 6-23 * * *' UTC, active" in lines
     assert "token in Vault: yes" in lines and "expires 2027-11-29 (in 28 days)" in lines
     assert ": 204" in lines and "last poll started" in lines

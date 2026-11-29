@@ -160,10 +160,13 @@ def install(conn, token: str, repo: str, expires_at: datetime | None, sleep=time
     ensure_extensions(conn)
     db.apply_schema(conn)
     previous = _secret(conn)
-    store_token(conn, token)
     command = dispatch_sql(repo)
-    problem = dispatch_problem(dispatch_once(conn, command, sleep=sleep))
-    if problem:
+    store_token(conn, token)
+    try:
+        problem = dispatch_problem(dispatch_once(conn, command, sleep=sleep))
+        if problem:
+            raise TriggerError(problem)
+    except BaseException:  # also Ctrl-C while waiting: never leave an untested token in place of a working one
         if previous:
             store_token(conn, previous["decrypted_secret"])
         else:
@@ -171,7 +174,7 @@ def install(conn, token: str, repo: str, expires_at: datetime | None, sleep=time
                 delete_token(conn)
             except psycopg.Error:  # harmless to leave: no job uses it, and the next install replaces it
                 pass
-        raise TriggerError(problem)
+        raise
     conn.execute("select cron.schedule(%s, %s, %s)", (JOB, SCHEDULE, command))
     db.set_poll_token_expiry(conn, expires_at)
 
@@ -204,10 +207,12 @@ def status_lines(conn, today: date | None = None) -> list[str]:
         out.append(f"no cron job named {JOB}: run {INSTALL_COMMAND}")
     else:
         out.append(f"cron job {JOB}: '{job['schedule']}' UTC, {'active' if job['active'] else 'INACTIVE'}")
+        # start_time stays null for a run that never got going (e.g. "connection failed"), so order by runid.
         for r in conn.execute("""select status, start_time, return_message from cron.job_run_details
-                                 where jobid = %s order by start_time desc limit 5""", (job["jobid"],)):
+                                 where jobid = %s order by runid desc limit 5""", (job["jobid"],)):
             msg = f" ({r['return_message']})" if r["status"] != "succeeded" else ""
-            out.append(f"  ran {r['start_time']:%Y-%m-%d %H:%M} UTC: {r['status']}{msg}")
+            when = f"{r['start_time']:%Y-%m-%d %H:%M} UTC" if r["start_time"] else "(never started)"
+            out.append(f"  run {when}: {r['status']}{msg}")
     has_secret = _exists(conn, "vault.decrypted_secrets") and _secret(conn) is not None
     out.append(f"token in Vault: {'yes' if has_secret else 'NO'}")
     if expires := db.poll_token_expiry(conn):
