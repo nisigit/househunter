@@ -63,6 +63,7 @@ export const UNVERIFIED: Record<string, string> = {
 export const SOURCES: Record<string, string> = {
   rightmove: 'Rightmove', spareroom: 'SpareRoom', zoopla: 'Zoopla', openrent: 'OpenRent',
 }
+export const sourceName = (source: string) => SOURCES[source] ?? source
 
 // TfL's published mode colours, used as small dots beside the station name.
 export const MODE_COLOURS: Record<string, string> = {

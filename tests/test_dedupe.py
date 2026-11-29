@@ -73,12 +73,24 @@ def test_same_flat_on_two_sites():
     # ...and no pin, postcode or reference at all leaves only "same price, same area".
     (spareroom(lat=None, lng=None), T0, "location not confirmed"),
     (spareroom(lat=51.56, lng=-0.075), T0, "pins apart"),  # 1.5km
+    # Twin flats in one block, one on each site: whatever the two ads both state has to agree.
+    (spareroom(bathrooms=2), T0, "bathrooms"),
+    (spareroom(furnished="Unfurnished"), T0, "furnishing"),
+    (spareroom(available_from=date(2027, 1, 20)), T0, "available dates"),
 ])
 def test_near_misses_stay_apart(other, first_seen, reason):
     me = flat(address="Flat 3, 12 Example Road, London E8 2ZZ" if reason in ("flat number", "house number")
               else "Example Road, London E8 2ZZ" if reason in ("postcode", "pins apart") else "Example Road, London E8",
-              raw={"agent_ref": "ABC-123"} if reason == "agent reference" else {})
+              raw={"agent_ref": "ABC-123"} if reason == "agent reference" else {},
+              bathrooms=1, furnished="Furnished", available_from=date(2026, 12, 1))
     assert mismatch(facts(me), facts(other, first_seen)) == reason
+
+
+def test_facts_only_one_side_states_dont_count_against():
+    me = facts(flat(bathrooms=1, furnished="Furnished", available_from=date(2026, 12, 1)))
+    assert mismatch(me, facts(spareroom(bathrooms=0, furnished="Furnished or unfurnished",
+                                        available_from=date(2026, 12, 10)))) is None
+    assert dedupe.furnishing("Part furnished") is None and dedupe.furnishing("Unfurnished") == "unfurnished"
 
 
 def test_rooms_must_agree_on_ensuite():
@@ -182,10 +194,18 @@ def test_listings_first_seen_weeks_apart_stay_apart(conn):
 
 
 def test_split_stays_split(conn):
+    pid = profile(conn)
     store(conn, flat(), spareroom(), flat("zoopla", "5"))
+    for lid in ("rightmove:1", "spareroom:9"):
+        db.record_match(conn, pid, lid, [])
     dedupe.link_pending(conn)
+    assert digest.send_digests(conn, "bot@example.com", lambda m: None, TODAY)  # one item for the flat
+    conn.execute("update matches set state = 'hidden'")
     conn.execute("select split_listing('spareroom:9')")
     assert groups(conn) == [{"rightmove:1", "zoopla:5"}]
+    # The split-off flat had the group's state and email; as a different flat it goes back to review, unsent.
+    assert [i.listing.id for i in digest.pending(conn, pid)] == ["spareroom:9"]
+    assert conn.execute("select state from matches where listing_id = 'rightmove:1'").fetchone()["state"] == "hidden"
     conn.execute("select split_listing('zoopla:5')")  # the last pair: nobody left in the group
     assert groups(conn) == []
     assert conn.execute("select count(*) from listing_splits").fetchone()["count"] == 3

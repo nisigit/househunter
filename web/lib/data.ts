@@ -46,7 +46,7 @@ export async function getItems(profileId: number): Promise<Item[]> {
 const RANK: Record<MatchState, number> = { new: 0, hidden: 1, shortlisted: 2, enquired: 3 }
 
 /** Fold each group's matched rows into one item. The item leads with the copy holding a note (that's where
- *  edits go), else the cheapest; it shows the furthest review state any copy reached (the poller keeps them
+ *  edits go), then as the email does; it shows the furthest review state any copy reached (the poller keeps them
  *  in step) and the earliest match time; every other listing in the group is a copy. */
 function groupItems(rows: Row[], members: Member[]): Item[] {
   const matched = new Map<string, Row[]>()
@@ -74,6 +74,7 @@ function groupItems(rows: Row[], members: Member[]): Item[] {
   })
 }
 
+// The digest's lead_order (househunter/digest.py), after the note: map pin, price, photo.
 const leadFirst = (a: Row, b: Row) =>
-  Number(!a.notes) - Number(!b.notes) || a.pricePcm - b.pricePcm ||
-  Number(!a.imageUrl) - Number(!b.imageUrl) || a.id.localeCompare(b.id)
+  Number(!a.notes) - Number(!b.notes) || Number(a.lat == null) - Number(b.lat == null) ||
+  a.pricePcm - b.pricePcm || Number(!a.imageUrl) - Number(!b.imageUrl) || a.id.localeCompare(b.id)

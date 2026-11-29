@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { setNotes, setState, splitListing } from './actions'
 import { Places } from './places'
-import { commuteMinutes, describe, destKey, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, SOURCES, UNVERIFIED, walkMinutes } from '@/lib/format'
+import { commuteMinutes, describe, destKey, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, sourceName, UNVERIFIED, walkMinutes } from '@/lib/format'
 import type { Criteria, Item, MatchState } from '@/lib/types'
 
 const MatchMap = dynamic(() => import('./map'), { ssr: false, loading: () => <div className="map-loading" /> })
@@ -63,9 +63,9 @@ export function Board({ profileId, criteria, initialItems, today }: {
   }
   const move = (id: string, state: MatchState) => update(id, { state }, () => setState(profileId, id, state))
   const saveNotes = (id: string, notes: string) => update(id, { notes }, () => setNotes(profileId, id, notes))
-  // "Not the same flat": the copy becomes its own card (if it matched), and the two are never grouped again.
+  // "Not the same flat": the copy becomes its own card in To review (if it matched); never grouped again.
   function split(copyId: string) {
-    if (!confirm('Show this as a different flat? The two won’t be grouped again.')) return
+    if (!confirm('Show this as a different flat? It goes to To review, and the two won’t be grouped again.')) return
     setError(null)
     startTransition(async () => {
       try { setItems(await splitListing(profileId, copyId)) } catch {
@@ -199,7 +199,7 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
             {item.copies.map((c) => (
               <li key={c.id}>
                 Also on <a href={c.url} target="_blank" rel="noreferrer">
-                  {SOURCES[c.source] ?? c.source} ({money(c.pricePcm)})</a>
+                  {sourceName(c.source)} ({money(c.pricePcm)})</a>
                 <button className="btn btn-quiet btn-small" onClick={() => onSplit(c.id)}>Not the same flat</button>
               </li>
             ))}
@@ -215,7 +215,7 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
           <p className="notes">{item.notes}</p>
         ) : null}
         {item.copies.filter((c) => c.notes).map((c) => (
-          <p className="notes" key={c.id}><span className="muted">On {SOURCES[c.source] ?? c.source}:</span> {c.notes}</p>
+          <p className="notes" key={c.id}><span className="muted">On {sourceName(c.source)}:</span> {c.notes}</p>
         ))}
         <div className="actions" onClick={(e) => e.stopPropagation()}>
           {item.state === 'new' && <>
@@ -235,7 +235,7 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
               {item.notes ? 'Edit note' : 'Add note'}
             </button>
           )}
-          <span className="source">{SOURCES[item.source] ?? item.source}</span>
+          <span className="source">{sourceName(item.source)}</span>
         </div>
       </div>
     </li>

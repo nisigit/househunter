@@ -7,7 +7,8 @@ a missed one only shows the flat twice.
 Two listings are the same flat only if all of these hold (`mismatch` returns the first that fails):
 
 - different sources, same kind;
-- same bedroom count, or one of them unknown; en-suite doesn't contradict (rooms);
+- same bedroom count, or one of them unknown; bathrooms, furnishing and en-suite (rooms) don't contradict,
+  and availability dates aren't more than two weeks apart, wherever both sides state them;
 - price within £10 or 1%, whichever is more, after normalising to pcm;
 - first listed within three weeks of each other (a flat re-let months later is a new option);
 - nothing contradicts: outcodes, full postcodes, agent references, flat numbers and street names agree
@@ -32,7 +33,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from househunter import db
 from househunter.geo import haversine_m
@@ -46,10 +47,8 @@ FAR_M = 120  # two precise pins further apart than this are different buildings,
 NEVER_M = 500  # even rough pins this far apart can't be the same flat
 SAME_PLACE_M = 100  # close enough to reuse a group-mate's commute times
 WINDOW = timedelta(days=21)
+AVAILABLE_WITHIN = timedelta(days=14)
 LOOKBACK = timedelta(days=60)  # listings sighted this recently get checked; older ones are gone
-
-# Strongest first: when copies of one flat disagree, the group takes the furthest the user got with any copy.
-STATE_RANK = {"enquired": 3, "shortlisted": 2, "hidden": 1, "new": 0}
 
 _POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b")
 _UNIT = re.compile(r"\b(?:flat|apartment|apt|unit)\s*(\d+[a-z]?)\b")
@@ -78,19 +77,23 @@ class Facts:
     outcode: str | None = None
     ensuite: bool | None = None
     agent_ref: str | None = None
+    bathrooms: int | None = None
+    available_from: date | None = None
+    furnished: str | None = None
     first_seen: datetime | None = None
     group_id: int | None = None
 
     @classmethod
     def of(cls, lst: Listing, first_seen: datetime | None = None) -> "Facts":
         return cls(lst.id, lst.source, lst.kind, lst.price_pcm, lst.bedrooms, lst.lat, lst.lng, lst.address,
-                   lst.outcode, lst.ensuite, _ref(lst.raw.get("agent_ref")), first_seen)
+                   lst.outcode, lst.ensuite, _ref(lst.raw.get("agent_ref")), lst.bathrooms, lst.available_from,
+                   lst.furnished, first_seen)
 
     @classmethod
     def from_row(cls, r: dict) -> "Facts":
         return cls(r["id"], r["source"], r["kind"], r["price_pcm"], r["bedrooms"], r["lat"], r["lng"],
-                   r["address"], r["outcode"], r["ensuite"], _ref(r["agent_ref"]), r["first_seen_at"],
-                   r["group_id"])
+                   r["address"], r["outcode"], r["ensuite"], _ref(r["agent_ref"]), r["bathrooms"],
+                   r["available_from"], r["furnished"], r["first_seen_at"], r["group_id"])
 
 
 # ── Pair rules ────────────────────────────────────────────────────────────
@@ -107,6 +110,13 @@ def mismatch(a: Facts, b: Facts) -> str | None:
         return "price"
     if a.ensuite is not None and b.ensuite is not None and a.ensuite != b.ensuite:
         return "en-suite"
+    if a.bathrooms and b.bathrooms and a.bathrooms != b.bathrooms:  # 0 is a site's "unknown"
+        return "bathrooms"
+    fa, fb = furnishing(a.furnished), furnishing(b.furnished)
+    if fa and fb and fa != fb:
+        return "furnishing"
+    if a.available_from and b.available_from and abs(a.available_from - b.available_from) > AVAILABLE_WITHIN:
+        return "available dates"
     if a.first_seen and b.first_seen and abs(a.first_seen - b.first_seen) > WINDOW:
         return "listed weeks apart"
     oa, ob = _outcode(a), _outcode(b)
@@ -136,6 +146,14 @@ def same_flat(a: Facts, b: Facts) -> bool:
 def price_tolerance(a: int, b: int) -> int:
     """Weekly rents converted to pcm land a few pounds apart depending on the site's multiplier."""
     return max(10, round(max(a, b) * 0.01))
+
+
+def furnishing(text: str | None) -> str | None:
+    """'furnished' / 'unfurnished', or None when unknown, partial or either ('Furnished or unfurnished')."""
+    t = (text or "").lower()
+    if not t or " or " in t or "part" in t or "flexible" in t:
+        return None
+    return "unfurnished" if "unfurnished" in t else "furnished" if "furnished" in t else None
 
 
 def precise(f: Facts) -> bool:
@@ -229,7 +247,7 @@ class Pool:
 
 
 _FACT_COLS = """id, source, kind, price_pcm, bedrooms, lat, lng, address, outcode, ensuite,
-                raw->>'agent_ref' as agent_ref, first_seen_at, group_id"""
+                raw->>'agent_ref' as agent_ref, bathrooms, available_from, furnished, first_seen_at, group_id"""
 
 
 def link_pending(conn) -> int:
@@ -267,39 +285,41 @@ def link(conn, pool: Pool, me: Facts) -> int:
 
 
 def join(conn, a_id: str, b_id: str) -> int:
-    """Put the groups of a and b together if every cross pair passes the rules. Returns 1 if it did."""
-    a, b = members(conn, a_id), members(conn, b_id)
-    a_ids, b_ids = {f.id for f in a}, {f.id for f in b}
-    if a_ids & b_ids or {f.source for f in a} & {f.source for f in b}:
-        return 0
-    if any(not same_flat(x, y) for x in a for y in b):
-        return 0
-    if conn.execute("select 1 from listing_splits where (a = any(%(x)s) and b = any(%(y)s)) or (a = any(%(y)s) and b = any(%(x)s)) limit 1",
-                    {"x": list(a_ids), "y": list(b_ids)}).fetchone():
-        return 0
-    gid = next((f.group_id for f in a + b if f.group_id is not None), None)
-    if gid is None:
-        gid = conn.execute("select nextval('listing_group_ids') as g").fetchone()["g"]
-    conn.execute("update listings set group_id = %s where id = any(%s)", (gid, list(a_ids | b_ids)))
-    sync_states(conn, gid)
-    for lid in a_ids | b_ids:
-        reuse_commutes(conn, lid)
+    """Put the groups of a and b together if every cross pair passes the rules. Returns 1 if it did.
+    One transaction, holding the members' rows, so a split in the web app can't slip in between."""
+    with conn.transaction():
+        a, b = members(conn, a_id), members(conn, b_id)
+        a_ids, b_ids = {f.id for f in a}, {f.id for f in b}
+        if a_ids & b_ids or {f.source for f in a} & {f.source for f in b}:
+            return 0
+        if any(not same_flat(x, y) for x in a for y in b):
+            return 0
+        if conn.execute("""select 1 from listing_splits where (a = any(%(x)s) and b = any(%(y)s))
+                           or (a = any(%(y)s) and b = any(%(x)s)) limit 1""",
+                        {"x": list(a_ids), "y": list(b_ids)}).fetchone():
+            return 0
+        gid = next((f.group_id for f in a + b if f.group_id is not None), None)
+        if gid is None:
+            gid = conn.execute("select nextval('listing_group_ids') as g").fetchone()["g"]
+        conn.execute("update listings set group_id = %s where id = any(%s)", (gid, list(a_ids | b_ids)))
+        sync_states(conn, gid)
+        for lid in a_ids | b_ids:
+            reuse_commutes(conn, lid)
     return 1
 
 
 def members(conn, listing_id: str) -> list[Facts]:
-    """The listing and its group-mates."""
+    """The listing and its group-mates, locked until the transaction ends."""
     return [Facts.from_row(r) for r in conn.execute(
         f"""select {_FACT_COLS} from listings where id = %(id)s
-            or group_id = (select group_id from listings where id = %(id)s)""", {"id": listing_id})]
+            or group_id = (select group_id from listings where id = %(id)s) for update""", {"id": listing_id})]
 
 
 def sync_states(conn, group_id: int) -> None:
     """Give every copy in the group the strongest review state any copy has, per profile."""
     conn.execute(
-        """update matches m set state = best.state from listings l, (
-               select m2.profile_id, (array_agg(m2.state order by case m2.state when 'enquired' then 3
-                   when 'shortlisted' then 2 when 'hidden' then 1 else 0 end desc))[1] as state
+        f"""update matches m set state = best.state from listings l, (
+               select m2.profile_id, (array_agg(m2.state order by {db.STATE_RANK.format("m2.state")} desc))[1] as state
                from matches m2 join listings l2 on l2.id = m2.listing_id
                where l2.group_id = %(g)s group by m2.profile_id) best
            where l.id = m.listing_id and l.group_id = %(g)s and m.profile_id = best.profile_id
