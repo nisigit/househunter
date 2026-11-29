@@ -15,7 +15,10 @@ export async function getItems(profileId: number): Promise<Item[]> {
     select l.id, m.state, coalesce(m.notes, '') as notes, m.unverified,
            (extract(epoch from m.matched_at) * 1000)::float8 as "matchedMs",
            l.source, l.url, l.title, l.kind, l.price_pcm as "pricePcm", l.price_amount::float8 as "priceAmount",
-           l.price_period as "pricePeriod", l.lat, l.lng, l.location_approx as "locationApprox", l.address, l.bedrooms, l.property_type as "propertyType",
+           l.price_period as "pricePeriod", l.lat, l.lng,
+           -- Read through jsonb so a deploy that lands before the poll has added the column still works.
+           coalesce((to_jsonb(l) ->> 'location_approx')::boolean, false) as "locationApprox",
+           l.address, l.bedrooms, l.property_type as "propertyType",
            l.room_options as "roomOptions", l.ensuite, l.max_sharers as "maxSharers",
            l.bills_included as "billsIncluded", l.furnished, l.available_from::text as "availableFrom",
            l.image_url as "imageUrl", l.agent, l.station_name as "stationName", l.station_modes as "stationModes",
