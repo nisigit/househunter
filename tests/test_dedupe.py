@@ -93,10 +93,13 @@ def test_facts_only_one_side_states_dont_count_against():
     assert dedupe.furnishing("Part furnished") is None and dedupe.furnishing("Unfurnished") == "unfurnished"
 
 
-def test_rooms_must_agree_on_ensuite():
-    a = flat(kind="room", ensuite=True)
-    assert mismatch(facts(a), facts(spareroom(kind="room", ensuite=False))) == "en-suite"
-    assert mismatch(facts(a), facts(spareroom(kind="room", ensuite=None))) is None
+def test_rooms_need_more_than_a_shared_pin():
+    # A house share often lets several identical rooms at one rent: one pin, one price, different rooms.
+    a = flat(kind="room", ensuite=True, address="Example Road, London E8 2ZZ")
+    assert mismatch(facts(a), facts(spareroom(kind="room"))) == "location not confirmed"
+    assert mismatch(facts(a), facts(flat("zoopla", kind="room", address="Example Road, E8 2ZZ"))) is None
+    assert mismatch(facts(a), facts(flat("zoopla", kind="room", ensuite=False, address="Example Road, E8 2ZZ"))) \
+        == "en-suite"
 
 
 def test_streets_and_postcodes_are_read_from_addresses():
@@ -215,6 +218,15 @@ def test_split_stays_split(conn):
     conn.execute("select split_listing('rightmove:1')")  # not in a group: no-op
 
 
+def test_a_listing_like_both_halves_of_a_split_joins_neither(conn):
+    store(conn, flat(), spareroom())
+    dedupe.link_pending(conn)
+    conn.execute("select split_listing('spareroom:9')")
+    store(conn, flat("zoopla", "5"))  # looks like both; the user said those two are different flats
+    dedupe.link_pending(conn)
+    assert groups(conn) == []
+
+
 def test_review_state_spreads_across_the_group(conn):
     pid = profile(conn)
     store(conn, flat(), spareroom(), flat("zoopla", "5"))
@@ -280,6 +292,19 @@ def test_digest_skips_a_copy_of_a_flat_sent_before_the_groups_existed(conn):
     assert digest.pending(conn, pid) == []
 
 
+def test_a_flat_stays_sent_when_the_sent_copy_stops_matching(conn):
+    pid = profile(conn)
+    store(conn, flat())
+    db.record_match(conn, pid, "rightmove:1", [])
+    digest.mark_sent(conn, pid, ["rightmove:1"])
+    store(conn, spareroom(), flat("zoopla", "5"))
+    db.record_match(conn, pid, "spareroom:9", [])  # matched before the merge
+    dedupe.link_pending(conn)
+    db.record_match(conn, pid, "zoopla:5", [])  # matched after it
+    db.remove_match(conn, pid, "rightmove:1")  # e.g. the profile was tightened
+    assert digest.pending(conn, pid) == []
+
+
 class FakePlanner:
     def __init__(self):
         self.calls = 0
@@ -310,3 +335,16 @@ def test_commute_lookup_is_shared_by_copies_at_one_spot(conn):
     assert planner.calls == 3  # the far-apart pair gets a lookup each
     got = db.commutes_for(conn, [lst.id for lst in near + far])
     assert all(got[lst.id][WORK.key]["minutes"] == 30 for lst in near + far)
+
+
+def test_a_reused_commute_over_the_limit_drops_the_copy_too(conn):
+    crit = {"kinds": ["whole"], "commutes": [{"label": "Work", "lat": WORK.lat, "lng": WORK.lng, "max_minutes": 40}]}
+    pid = profile(conn, crit)
+    store(conn, flat())
+    db.save_commute(conn, "rightmove:1", WORK.key, 70, "Victoria line")  # too far: its match was dropped
+    store(conn, spareroom())
+    db.record_match(conn, pid, "spareroom:9", ["commute"])
+    dedupe.link_pending(conn)
+    planner = FakePlanner()
+    refresh_commutes(conn, [Profile(pid, "Flats", Criteria.from_dict(crit))], planner)
+    assert planner.calls == 0 and db.profile_matches(conn, pid) == {}

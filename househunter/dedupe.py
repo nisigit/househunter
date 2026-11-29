@@ -13,14 +13,15 @@ Two listings are the same flat only if all of these hold (`mismatch` returns the
 - first listed within three weeks of each other (a flat re-let months later is a new option);
 - nothing contradicts: outcodes, full postcodes, agent references, flat numbers and street names agree
   wherever both sides state them, and the map pins aren't far apart;
-- something positive pins the location: both pins precise and within 40m, the same full postcode,
-  or the same agent reference.
+- something positive pins the location: both pins precise and within 40m (whole properties only: a house
+  share often lets identical rooms at one rent), the same full postcode, or the same agent reference.
 
 On top of the pair rules, a match must be unambiguous both ways: the listing has exactly one look-alike on
 the other site, and that one has no other look-alike on this listing's site. Two identical flats in one
 block at one price, both on Rightmove, so never merge with a Zoopla ad that could be either. A listing joins
 an existing group only if it passes the pair rules against every member. Pairs the user split apart
-(`listing_splits`) never merge again.
+(`listing_splits`) never merge again, and a listing that looks like both halves of such a pair joins neither.
+Groups are never broken up automatically; "Not the same flat" in the web app is the undo.
 
 Titles aren't compared: Rightmove's are generic ("2 bedroom flat") and SpareRoom's are the advertiser's
 headline, so they say nothing either way. A source that exposes the agent's own reference can put it in
@@ -133,8 +134,8 @@ def mismatch(a: Facts, b: Facts) -> str | None:
     both_precise = precise(a) and precise(b)
     if dist is not None and (dist > NEVER_M or (both_precise and dist > FAR_M)):
         return "pins apart"
-    if not ((both_precise and dist is not None and dist <= NEAR_M) or (pa and pa == pb)
-            or (a.agent_ref and a.agent_ref == b.agent_ref)):
+    near = both_precise and dist is not None and dist <= NEAR_M and a.kind == "whole"
+    if not (near or (pa and pa == pb) or (a.agent_ref and a.agent_ref == b.agent_ref)):
         return "location not confirmed"
     return None
 
@@ -273,21 +274,31 @@ def link(conn, pool: Pool, me: Facts) -> int:
     by_source: dict[str, list[Facts]] = defaultdict(list)
     for f in pool.look_alikes(me):
         by_source[f.source].append(f)
-    merged = 0
+    chosen = []
     for source in sorted(by_source):
         if len(by_source[source]) > 1:
             continue  # several look-alikes on that site: can't tell which is this flat
         other = by_source[source][0]
         if any(f.id != me.id for f in pool.look_alikes(other, source=me.source)):
             continue  # it has another look-alike on this site
-        merged += join(conn, me.id, other.id)
-    return merged
+        chosen.append(other)
+    if len(chosen) > 1 and conn.execute(
+            "select 1 from listing_splits where a = any(%(x)s) and b = any(%(x)s) limit 1",
+            {"x": [f.id for f in chosen]}).fetchone():
+        return 0  # it looks like two listings the user said are different flats: it can't be both
+    return sum(join(conn, me.id, other.id) for other in chosen
+               if me.group_id is None or other.group_id != me.group_id)
 
 
 def join(conn, a_id: str, b_id: str) -> int:
     """Put the groups of a and b together if every cross pair passes the rules. Returns 1 if it did.
-    One transaction, holding the members' rows, so a split in the web app can't slip in between."""
+    One transaction, holding the members' rows, so a split in the web app can't slip in between.
+    Commute times aren't copied here: refresh_commutes copies them and re-checks the profile's limit."""
     with conn.transaction():
+        # Lock both groups in id order, as split_listing does, so the two can't deadlock.
+        conn.execute("""select 1 from listings where id = any(%(ids)s)
+                        or group_id in (select group_id from listings where id = any(%(ids)s)) order by id for update""",
+                     {"ids": [a_id, b_id]})
         a, b = members(conn, a_id), members(conn, b_id)
         a_ids, b_ids = {f.id for f in a}, {f.id for f in b}
         if a_ids & b_ids or {f.source for f in a} & {f.source for f in b}:
@@ -303,27 +314,28 @@ def join(conn, a_id: str, b_id: str) -> int:
             gid = conn.execute("select nextval('listing_group_ids') as g").fetchone()["g"]
         conn.execute("update listings set group_id = %s where id = any(%s)", (gid, list(a_ids | b_ids)))
         sync_states(conn, gid)
-        for lid in a_ids | b_ids:
-            reuse_commutes(conn, lid)
     return 1
 
 
 def members(conn, listing_id: str) -> list[Facts]:
-    """The listing and its group-mates, locked until the transaction ends."""
+    """The listing and its group-mates."""
     return [Facts.from_row(r) for r in conn.execute(
         f"""select {_FACT_COLS} from listings where id = %(id)s
-            or group_id = (select group_id from listings where id = %(id)s) for update""", {"id": listing_id})]
+            or group_id = (select group_id from listings where id = %(id)s)""", {"id": listing_id})]
 
 
 def sync_states(conn, group_id: int) -> None:
-    """Give every copy in the group the strongest review state any copy has, per profile."""
+    """Per profile, give every copy in the group the strongest review state any copy has, and mark them all
+    sent if any was: the flat was emailed, whichever site's listing carried it."""
     conn.execute(
-        f"""update matches m set state = best.state from listings l, (
-               select m2.profile_id, (array_agg(m2.state order by {db.STATE_RANK.format("m2.state")} desc))[1] as state
+        f"""update matches m set state = best.state, notified_at = coalesce(m.notified_at, best.notified_at)
+           from listings l, (
+               select m2.profile_id, min(m2.notified_at) as notified_at,
+                      (array_agg(m2.state order by {db.STATE_RANK.format("m2.state")} desc))[1] as state
                from matches m2 join listings l2 on l2.id = m2.listing_id
                where l2.group_id = %(g)s group by m2.profile_id) best
            where l.id = m.listing_id and l.group_id = %(g)s and m.profile_id = best.profile_id
-             and m.state <> best.state""",
+             and (m.state <> best.state or (m.notified_at is null and best.notified_at is not null))""",
         {"g": group_id},
     )
 

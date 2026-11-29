@@ -115,7 +115,11 @@ alter table listing_splits enable row level security;
 create or replace function split_listing(listing text) returns void language plpgsql as $$
 declare g bigint;
 begin
-    select group_id into g from listings where id = listing for update;
+    select group_id into g from listings where id = listing;
+    if g is null then return; end if;
+    -- Lock the group in id order, as the poller's merge does, then re-read in case it changed meanwhile.
+    perform 1 from listings where group_id = g or id = listing order by id for update;
+    select group_id into g from listings where id = listing;
     if g is null then return; end if;
     insert into listing_splits (a, b)
         select least(listing, id), greatest(listing, id) from listings where group_id = g and id <> listing
