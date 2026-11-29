@@ -84,14 +84,18 @@ def parse_expiry(value: str | None) -> datetime | None:
 def check_token(token: str, repo: str, client: httpx.Client) -> datetime | None:
     """Fails fast on a mistyped or expired token, before anything is stored. Returns the token's expiry, if GitHub
     says. (Whether it may start runs only shows when install dispatches once.)"""
-    r = client.get(f"{API}/repos/{repo}/actions/workflows/{WORKFLOW}",
-                   headers=GITHUB_HEADERS | {"Authorization": f"Bearer {token}"})
+    try:
+        r = client.get(f"{API}/repos/{repo}/actions/workflows/{WORKFLOW}",
+                       headers=GITHUB_HEADERS | {"Authorization": f"Bearer {token}"})
+    except httpx.HTTPError as e:
+        raise TriggerError(f"Couldn't reach GitHub ({type(e).__name__}). Try again in a minute.") from None
     if r.status_code == 401:
         raise TriggerError("GitHub rejected the token (401). Check you copied all of it and that it hasn't expired.")
     if r.status_code in (403, 404):
         raise TriggerError(f"The token can't see {repo}'s {WORKFLOW} ({r.status_code}). Give it access to that "
                            "repository with Actions: Read and write.")
-    r.raise_for_status()
+    if r.status_code != 200:
+        raise TriggerError(f"GitHub answered {r.status_code} when checking the token. Try again in a minute.")
     if (state := r.json().get("state")) != "active":
         raise TriggerError(f"{WORKFLOW} is {state} on GitHub: enable it in the repository's Actions tab first.")
     return parse_expiry(r.headers.get("github-authentication-token-expiration"))
@@ -142,7 +146,8 @@ def dispatch_once(conn, command: str, timeout: float = RESPONSE_WAIT_S, sleep=ti
 def dispatch_problem(resp: dict | None) -> str | None:
     """None when GitHub accepted the dispatch (204, or 200 with run details); otherwise what went wrong."""
     if resp is None:
-        return "no response from GitHub in time (is pg_net's background worker running?)"
+        return ("no response from GitHub in time. pg_net's background worker may be stopped: run "
+                "`select net.worker_restart();` in the Supabase SQL editor, then install again")
     if resp["status_code"] and 200 <= resp["status_code"] < 300:
         return None
     if resp["timed_out"] or resp["error_msg"]:
@@ -161,22 +166,30 @@ def install(conn, token: str, repo: str, expires_at: datetime | None, sleep=time
     db.apply_schema(conn)
     previous = _secret(conn)
     command = dispatch_sql(repo)
-    store_token(conn, token)
     try:
+        store_token(conn, token)
         problem = dispatch_problem(dispatch_once(conn, command, sleep=sleep))
         if problem:
             raise TriggerError(problem)
     except BaseException:  # also Ctrl-C while waiting: never leave an untested token in place of a working one
-        if previous:
-            store_token(conn, previous["decrypted_secret"])
-        else:
-            try:
-                delete_token(conn)
-            except psycopg.Error:  # harmless to leave: no job uses it, and the next install replaces it
-                pass
+        _put_back(conn, previous)
         raise
     conn.execute("select cron.schedule(%s, %s, %s)", (JOB, SCHEDULE, command))
     db.set_poll_token_expiry(conn, expires_at)
+
+
+def _put_back(conn, previous: dict | None) -> None:
+    """Undo store_token after a failed or interrupted install. Says so if that fails, rather than hiding the
+    first error behind this one."""
+    try:
+        if previous:
+            store_token(conn, previous["decrypted_secret"])
+        else:
+            delete_token(conn)  # a first token that never worked
+    except psycopg.Error as e:
+        if previous:
+            print(f"  ✗ Couldn't put the previous token back ({type(e).__name__}), so polls may now use the new, "
+                  "untested one. Run install again with a working token.", file=sys.stderr)
 
 
 def uninstall(conn) -> list[str]:
@@ -262,6 +275,8 @@ def main() -> None:
     repo = args.repo or repo_from_git()
     if not repo:
         sys.exit("Couldn't tell which GitHub repository this is; pass --repo owner/name.")
+    if not _REPO.fullmatch(repo):
+        sys.exit(f"--repo should look like owner/name, not {repo!r}.")
     token = getpass.getpass("  Paste the GitHub token (hidden): ").strip()
     if not token:
         sys.exit("No token given.")

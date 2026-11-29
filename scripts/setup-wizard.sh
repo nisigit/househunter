@@ -393,7 +393,7 @@ pause
 stage "Schedule: a poll every 30 minutes, 06:00-23:59 UTC"
 say "GitHub's own schedule doesn't fire reliably, so Supabase starts each poll: a pg_cron job"
 say "asks GitHub to run poll.yml at :07 and :37 from 06:00 to 23:59 UTC. It needs a GitHub token"
-say "that can do nothing except start this repository's workflows."
+say "that can manage this repository's Actions runs (start, cancel, delete) and nothing else."
 if confirm "Set up the schedule now?"; then
   open_url "https://github.com/settings/personal-access-tokens/new"
   step "Token name: househunter poll trigger. Resource owner: your account."
@@ -409,7 +409,8 @@ if confirm "Set up the schedule now?"; then
   repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)
   if DATABASE_URL="$DATABASE_URL" uv run --quiet python -m househunter.trigger install ${repo:+--repo "$repo"}; then
     warn "Put a reminder in your calendar a week before the expiry date above. Then make a new"
-    say  "  token and run: uv run --env-file .env python -m househunter.trigger install"
+    say  "  token, run: uv run --env-file .env python -m househunter.trigger install"
+    say  "  and delete the old token on GitHub."
   else
     SKIPPED+=("poll schedule (uv run --env-file .env python -m househunter.trigger install)")
   fi

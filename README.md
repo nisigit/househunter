@@ -35,7 +35,8 @@ Switching that on is a one-time step (the setup wizard's last stage does the sam
    It enables pg_cron and pg_net, stores the token in Supabase Vault, starts one poll to prove the token works (GitHub
    answers 204), then schedules the job. The token never goes in the repo or a log.
 3. Put a reminder in your calendar a week before the expiry date it prints. Digest emails also warn from 14 days
-   before. To replace the token, make a new one and run `install` again.
+   before. To replace the token, make a new one, run `install` again, then delete the old one on GitHub. If the new
+   token fails its test poll, `install` keeps the old one in place.
 
 `uv run --env-file .env python -m househunter.trigger status` shows the job, its last runs, GitHub's recent answers,
 the token's expiry and the last poll. After the next :07 or :37, a healthy trigger shows the job `active`, its latest

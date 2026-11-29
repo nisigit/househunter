@@ -6,6 +6,7 @@ import os
 from datetime import UTC, date, datetime
 
 import httpx
+import psycopg
 import pytest
 
 from househunter import db, trigger
@@ -118,6 +119,14 @@ def test_check_token():
         trigger.check_token(TOKEN, "someone/househunter", github(404))
     with pytest.raises(trigger.TriggerError, match="disabled_manually"):
         trigger.check_token(TOKEN, "someone/househunter", github(200, {"state": "disabled_manually"}))
+    with pytest.raises(trigger.TriggerError, match="502"):
+        trigger.check_token(TOKEN, "someone/househunter", github(502))
+
+    def unreachable(request):
+        raise httpx.ConnectError("no route", request=request)
+    with pytest.raises(trigger.TriggerError, match="ConnectError") as e:
+        trigger.check_token(TOKEN, "someone/househunter", httpx.Client(transport=httpx.MockTransport(unreachable)))
+    assert TOKEN not in str(e.value)
 
 
 def test_install_dispatches_once_then_schedules(conn):
@@ -173,6 +182,38 @@ def test_interrupted_install_puts_the_old_token_back(conn, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         install(conn, "github_pat_test_two", None)
     assert secrets(conn) == [("househunter_github_token", TOKEN)]
+
+
+def test_install_interrupted_while_storing_puts_the_old_token_back(conn, monkeypatch):
+    # Ctrl-C can land after Vault took the new token but before store_token returned.
+    install(conn)
+    real = trigger.store_token
+
+    def stored_then_interrupted(c, token):
+        real(c, token)
+        if token != TOKEN:
+            raise KeyboardInterrupt
+    monkeypatch.setattr(trigger, "store_token", stored_then_interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        install(conn, "github_pat_test_two", None)
+    assert secrets(conn) == [("househunter_github_token", TOKEN)]
+
+
+def test_failed_restore_says_so_and_keeps_the_first_error(conn, monkeypatch, capsys):
+    install(conn)
+    conn.execute("update net.reply set status_code = 401")
+    real = trigger.store_token
+
+    def restore_fails(c, token):
+        if token == TOKEN:
+            raise psycopg.OperationalError("connection lost")
+        real(c, token)
+    monkeypatch.setattr(trigger, "store_token", restore_fails)
+    with pytest.raises(trigger.TriggerError, match="401"):
+        install(conn, "github_pat_test_bad", None)
+    err = capsys.readouterr().err
+    assert "Couldn't put the previous token back (OperationalError)" in err
+    assert "github_pat" not in err and "connection lost" not in err
 
 
 def test_no_response_is_a_failure(conn):
