@@ -12,7 +12,7 @@ from pathlib import Path
 
 from datetime import date
 
-from househunter import db
+from househunter import db, dedupe
 from househunter.logs import setup_logging
 from househunter.commute import Planner, next_weekday
 from househunter.geo import nearest_station
@@ -175,6 +175,8 @@ def refresh_commutes(conn, profiles: list[Profile], planner: Planner, budget: in
             continue
         for row in db.matches_missing_commutes(conn, p.id, [d.key for d in dests]):
             lst = db.listing_from_row(row)
+            if row.get("group_id") is not None:  # a copy of the flat on another site may have the times
+                dedupe.reuse_commutes(conn, lst.id)
             cached = db.commute_minutes(conn, lst.id)
             for d in dests:
                 if d.key in cached:
@@ -230,6 +232,11 @@ def main() -> None:
                 print(f"{lst.source:9} £{lst.price_pcm:>5} {lst.kind:5} {lst.outcode or '?':5} {lst.title[:60]}{flag}\n"
                       f"          {lst.url}")
     if conn:
+        try:  # group this run's listings with copies on other sites, before anything reads matches
+            dedupe.link_pending(conn)
+        except Exception as e:
+            log.error("duplicate check failed: %s", type(e).__name__)
+            failed = True
         try:
             rematch_changed_profiles(conn, profiles)
         except Exception as e:

@@ -52,7 +52,7 @@ def conn():
     if not URL:
         pytest.skip("TEST_DATABASE_URL not set")
     c = db.connect(URL)
-    c.execute("drop table if exists poll_trigger, commutes, matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     yield c
     c.close()

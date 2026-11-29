@@ -44,25 +44,69 @@ UNVERIFIED = {
 
 
 @dataclass
+class Copy:
+    """Another site's listing of the same flat (see househunter/dedupe.py)."""
+    source: str
+    url: str
+    price_pcm: int
+
+
+@dataclass
 class Item:
     listing: Listing
     unverified: list[str]
     station_name: str | None
     station_m: int | None
     commutes: dict[str, dict] = field(default_factory=dict)  # Destination.key -> {"minutes", "summary"}
+    copies: list[Copy] = field(default_factory=list)
+    matched_ids: list[str] | None = None  # the profile's matches this item stands for; None: just the listing's
+
+    @property
+    def sent_ids(self) -> list[str]:
+        return self.matched_ids or [self.listing.id]
 
 
 def pending(conn, profile_id: int) -> list[Item]:
-    rows = conn.execute(
+    """One item per flat: copies of a flat on several sites become one item listing the other sites.
+    A flat is left out once any copy of it was sent, or the user acted on any copy."""
+    rows = list(conn.execute(
         """select m.unverified, l.* from matches m join listings l on l.id = m.listing_id
-           where m.profile_id = %s and m.notified_at is null and m.state = 'new'
+           where m.profile_id = %(p)s and m.notified_at is null and m.state = 'new'
+             and not exists (select 1 from matches m2 join listings l2 on l2.id = m2.listing_id
+                             where l.group_id is not null and l2.group_id = l.group_id and l2.id <> l.id
+                               and m2.profile_id = m.profile_id
+                               and (m2.notified_at is not null or m2.state <> 'new'))
            order by m.matched_at, l.price_pcm""",
-        (profile_id,),
-    )
-    rows = list(rows)
+        {"p": profile_id},
+    ))
+    flats: dict[str, list[dict]] = {}  # one entry per flat, in match order
+    for r in rows:
+        flats.setdefault(flat_key(r), []).append(r)
+    group_ids = list({r["group_id"] for r in rows if r["group_id"] is not None})
+    members: dict[str, list[dict]] = {}
+    for r in conn.execute("select id, group_id, source, url, price_pcm from listings where group_id = any(%s)",
+                          (group_ids,)):
+        members.setdefault(flat_key(r), []).append(r)
     commutes = db.commutes_for(conn, [r["id"] for r in rows])
-    return [Item(db.listing_from_row(r), r["unverified"], r["station_name"], r["station_m"], commutes.get(r["id"], {}))
-            for r in rows]
+    items = []
+    for key, matched in flats.items():
+        r = min(matched, key=lead_order)
+        copies = sorted((Copy(c["source"], c["url"], c["price_pcm"]) for c in members.get(key, []) if c["id"] != r["id"]),
+                        key=lambda c: (c.price_pcm, c.source))
+        items.append(Item(db.listing_from_row(r), r["unverified"], r["station_name"], r["station_m"],
+                          commutes.get(r["id"], {}), copies, [x["id"] for x in matched]))
+    return items
+
+
+def flat_key(row: dict) -> str:
+    """Rows for the same flat share a key: its duplicate group, or the listing itself (as in web/lib/data.ts)."""
+    return f"g{row['group_id']}" if row["group_id"] is not None else row["id"]
+
+
+def lead_order(row: dict) -> tuple:
+    """Which copy of a flat leads its item: one with a map pin, then the cheapest, then one with a photo.
+    The web app's card uses the same order, after preferring the copy that holds the user's note."""
+    return row["lat"] is None, row["price_pcm"], row["image_url"] is None, row["id"]
 
 
 def mark_sent(conn, profile_id: int, listing_ids: list[str]) -> None:
@@ -123,6 +167,15 @@ def commute_lines(item: Item, c: Criteria) -> list[str]:
     return out
 
 
+def source_name(source: str) -> str:
+    return SOURCE_NAMES.get(source, source)
+
+
+def also_label(c: Copy) -> str:
+    """'Also on SpareRoom (£1,500)'."""
+    return f"Also on {source_name(c.source)} ({money(c.price_pcm)})"
+
+
 def facts(lst: Listing, today: date) -> list[str]:
     out = []
     if lst.kind == "room":
@@ -165,7 +218,8 @@ def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, to
         extra = facts(lst, today) + [UNVERIFIED.get(u, u) for u in it.unverified]
         if extra:
             lines.append(" · ".join(extra))
-        lines += [f"{SOURCE_NAMES.get(lst.source, lst.source)}: {lst.url}", ""]
+        lines.append(f"{source_name(lst.source)}: {lst.url}")
+        lines += [f"{also_label(c)}: {c.url}" for c in it.copies] + [""]
     if more:
         lines.append(f"{more} more in the next email.")
     if notice:
@@ -185,6 +239,8 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
         details += [f'<b style="color:#1a1a1a;font-weight:600">{escape(x)}</b>' for x in commute_lines(it, c)]
         extra = " · ".join(escape(x) for x in facts(lst, today))
         warn = " · ".join(escape(UNVERIFIED.get(u, u)) for u in it.unverified)
+        also = "".join(f' · <a href="{escape(c.url)}" style="color:#1a56db;text-decoration:none">'
+                       f'{escape(also_label(c))}</a>' for c in it.copies)
         cards.append(f"""
 <tr><td style="padding:12px 0;border-bottom:1px solid #e5e5e5">
  <table role="presentation" cellpadding="0" cellspacing="0"><tr>
@@ -196,7 +252,7 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
    {"".join(f'<div style="color:#555">{d}</div>' for d in details)}
    {f'<div style="color:#555">{extra}</div>' if extra else ""}
    {f'<div style="color:#a15c00">⚠ {warn}</div>' if warn else ""}
-   <div style="color:#888;font-size:12px">{escape(SOURCE_NAMES.get(lst.source, lst.source))}</div>
+   <div style="color:#888;font-size:12px">{escape(source_name(lst.source))}{also}</div>
   </td></tr></table>
 </td></tr>""")
     footer = f"{more} more in the next email. " if more else ""
@@ -258,7 +314,7 @@ def send_digests(conn, sender_address: str, send: Callable[[EmailMessage], None]
             ok = False
             continue
         if mark:
-            mark_sent(conn, p["id"], [i.listing.id for i in batch])
+            mark_sent(conn, p["id"], [lid for i in batch for lid in i.sent_ids])
         log.info("profile %s: %s %d, %d left for next time", p["id"], "sent" if mark else "previewed",
                  len(batch), more)
     return ok

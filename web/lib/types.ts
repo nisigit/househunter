@@ -37,6 +37,15 @@ export type Profile = { id: number; name: string; criteria: Criteria; toReview: 
 
 export type RoomOption = { price_pcm: number; room_type: string | null; ensuite: boolean | null }
 
+/** Another site's listing of the same flat (see househunter/dedupe.py). */
+export type Copy = {
+  id: string
+  source: string
+  url: string
+  pricePcm: number
+  notes: string // the note on this copy's match, if it matched and has one
+}
+
 export type Item = {
   id: string
   state: MatchState
@@ -67,4 +76,5 @@ export type Item = {
   stationModes: string[] | null
   stationM: number | null
   commutes: Record<string, { minutes: number | null; summary: string | null }> // by destKey()
+  copies: Copy[] // the same flat on other sites: one card stands for all of them
 }

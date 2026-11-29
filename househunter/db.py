@@ -171,11 +171,25 @@ def active_profiles(conn: psycopg.Connection) -> list[dict]:
     return list(conn.execute("select id, name, email, criteria from profiles where active order by id"))
 
 
+# Review states, strongest first, as SQL: when copies of one flat disagree, the group takes the furthest the
+# user got with any copy. Shortlisted beats hidden, so merging never hides something the user liked.
+STATE_RANK = "case {} when 'enquired' then 3 when 'shortlisted' then 2 when 'hidden' then 1 else 0 end"
+
+
 def record_match(conn: psycopg.Connection, profile_id: int, listing_id: str, unverified: list[str]) -> None:
+    """A new match on a copy of a flat already in a duplicate group starts in the state the user gave the
+    group, and counts as sent if the flat was (see househunter/dedupe.py): hiding one copy hides copies
+    found later too, and a flat is emailed once."""
     conn.execute(
-        """insert into matches (profile_id, listing_id, unverified) values (%s, %s, %s)
+        f"""insert into matches (profile_id, listing_id, unverified, state, notified_at)
+           select %(p)s, %(l)s, %(u)s, coalesce(g.state, 'new'), g.notified_at from (
+               select (array_agg(m.state order by {STATE_RANK.format("m.state")} desc))[1] as state,
+                      min(m.notified_at) as notified_at
+               from matches m join listings o on o.id = m.listing_id
+               join listings me on me.group_id = o.group_id and me.id <> o.id
+               where me.id = %(l)s and m.profile_id = %(p)s) g
            on conflict (profile_id, listing_id) do update set unverified = excluded.unverified""",
-        (profile_id, listing_id, unverified),
+        {"p": profile_id, "l": listing_id, "u": unverified},
     )
 
 

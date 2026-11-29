@@ -18,6 +18,10 @@ journey time. After each poll, TfL Journey Planner times the trip from every mat
 the chosen time on the next weekday); matches over the limit are dropped, and times show in the email and the app.
 Results are cached per listing and place.
 
+Duplicates: the same flat listed on several sites is grouped (`househunter/dedupe.py` has the rules, which only
+merge on strong evidence), then emailed once and shown as one card with a link to each site. Shortlisting or hiding
+one copy moves them all; "Not the same flat" in the app undoes a wrong merge for good.
+
 GitHub Actions (`poll.yml`) polls twice an hour (at :07 and :37) from 06:00 to 23:59 UTC, then emails each profile its new
 matches (up to 40 per email; the rest follow in the next run). GitHub's own `schedule` trigger fired no runs at all, so a
 pg_cron job in Supabase starts each poll through GitHub's API instead (`househunter/trigger.py`).
