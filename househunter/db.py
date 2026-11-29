@@ -171,10 +171,19 @@ def active_profiles(conn: psycopg.Connection) -> list[dict]:
 
 
 def record_match(conn: psycopg.Connection, profile_id: int, listing_id: str, unverified: list[str]) -> None:
+    """A new match on a copy of a flat already in a duplicate group starts in the state the user gave the
+    group (see househunter/dedupe.py), so hiding one copy hides copies found later too."""
     conn.execute(
-        """insert into matches (profile_id, listing_id, unverified) values (%s, %s, %s)
+        """insert into matches (profile_id, listing_id, unverified, state)
+           values (%(p)s, %(l)s, %(u)s, coalesce((
+               select m.state from matches m join listings o on o.id = m.listing_id
+               join listings me on me.group_id = o.group_id and me.id <> o.id
+               where me.id = %(l)s and m.profile_id = %(p)s
+               order by case m.state when 'enquired' then 3 when 'shortlisted' then 2
+                                     when 'hidden' then 1 else 0 end desc
+               limit 1), 'new'))
            on conflict (profile_id, listing_id) do update set unverified = excluded.unverified""",
-        (profile_id, listing_id, unverified),
+        {"p": profile_id, "l": listing_id, "u": unverified},
     )
 
 

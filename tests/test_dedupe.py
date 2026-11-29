@@ -1,0 +1,292 @@
+"""Cross-source duplicate detection. All listings here are made up."""
+
+import json
+import os
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from househunter import db, dedupe, digest
+from househunter.commute import Commute, Destination
+from househunter.dedupe import Facts, mismatch, streets
+from househunter.models import Listing
+from househunter.run import Profile, refresh_commutes
+from househunter.matching import Criteria
+
+T0 = datetime(2026, 11, 1, 9, tzinfo=timezone.utc)
+
+
+def flat(source="rightmove", sid="1", **kw) -> Listing:
+    d = dict(source=source, source_id=sid, url=f"https://example.com/{source}/{sid}", kind="whole",
+             title="1 bed flat", price_amount=1500, price_period="pcm", bedrooms=1, lat=51.546123,
+             lng=-0.075456, address="Example Road, London E8", outcode="E8")
+    d.update(kw)
+    return Listing(**d)
+
+
+def spareroom(sid="9", **kw) -> Listing:
+    """The same flat as `flat()`, as SpareRoom shows it: weekly rent, neighbourhood only, its own pin ~9m off."""
+    d = dict(price_amount=346, price_period="pw", lat=51.5462, lng=-0.0755, address="Dalston", title="Lovely flat")
+    return flat("spareroom", sid, **(d | kw))
+
+
+def facts(lst: Listing, first_seen: datetime = T0) -> Facts:
+    return Facts.of(lst, first_seen)
+
+
+# ── Pair rules ────────────────────────────────────────────────────────────
+
+def test_same_flat_on_two_sites():
+    rm = facts(flat())
+    assert mismatch(rm, facts(spareroom())) is None  # £346 pw = £1,499 pcm, pins 9m apart
+    assert mismatch(rm, facts(spareroom(bedrooms=None))) is None  # one side doesn't say
+    assert mismatch(rm, facts(spareroom(), T0 + timedelta(days=20))) is None  # listed a few weeks later
+    # No pins, but the same full postcode, or the agent's own reference, pins the location instead.
+    no_pins = dict(lat=None, lng=None)
+    assert mismatch(facts(flat(address="Example Road, London E8 2ZZ", **no_pins)),
+                    facts(flat("zoopla", address="Example Road, E8 2ZZ", **no_pins))) is None
+    assert mismatch(facts(flat(raw={"agent_ref": "ABC-123"}, **no_pins)),
+                    facts(flat("zoopla", raw={"agent_ref": "abc 123"}, **no_pins))) is None
+    # Abbreviations and the house number agree.
+    assert mismatch(facts(flat(address="12 Example Rd, London E8")),
+                    facts(flat("zoopla", address="Flat 2, 12 Example Road, London E8"))) is None
+
+
+@pytest.mark.parametrize("other, first_seen, reason", [
+    (flat("rightmove", "2"), T0, "same source"),
+    (spareroom(kind="room"), T0, "kind"),
+    (spareroom(bedrooms=2), T0, "bedrooms"),
+    (spareroom(bedrooms=0), T0, "bedrooms"),  # studio vs 1 bed
+    (spareroom(price_amount=1530, price_period="pcm"), T0, "price"),  # 2% apart
+    (spareroom(), T0 + timedelta(days=30), "listed weeks apart"),  # e.g. re-let a month later
+    (spareroom(outcode="E9"), T0, "outcode"),
+    (flat("zoopla", address="Example Road, London E8 1AA"), T0, "postcode"),  # vs E8 2ZZ below
+    (flat("zoopla", address="Sample Street, London E8"), T0, "street"),
+    (flat("zoopla", address="48 Example Road, London E8"), T0, "house number"),
+    (flat("zoopla", address="Flat 5, Example Road, London E8"), T0, "flat number"),
+    (flat("zoopla", raw={"agent_ref": "XYZ-9"}), T0, "agent reference"),
+    # Next-door building: precise pins 60m apart prove nothing, and 200m apart rule it out even with one postcode.
+    (spareroom(lat=51.546663, lng=-0.075456), T0, "location not confirmed"),
+    (flat("zoopla", lat=51.547923, address="Example Road, London E8 2ZZ"), T0, "pins apart"),
+    # Pins rounded to 3 decimals (a site hiding the address) can't confirm the location...
+    (spareroom(lat=51.546, lng=-0.075), T0, "location not confirmed"),
+    # ...and no pin, postcode or reference at all leaves only "same price, same area".
+    (spareroom(lat=None, lng=None), T0, "location not confirmed"),
+    (spareroom(lat=51.56, lng=-0.075), T0, "pins apart"),  # 1.5km
+])
+def test_near_misses_stay_apart(other, first_seen, reason):
+    me = flat(address="Flat 3, 12 Example Road, London E8 2ZZ" if reason in ("flat number", "house number")
+              else "Example Road, London E8 2ZZ" if reason in ("postcode", "pins apart") else "Example Road, London E8",
+              raw={"agent_ref": "ABC-123"} if reason == "agent reference" else {})
+    assert mismatch(facts(me), facts(other, first_seen)) == reason
+
+
+def test_rooms_must_agree_on_ensuite():
+    a = flat(kind="room", ensuite=True)
+    assert mismatch(facts(a), facts(spareroom(kind="room", ensuite=False))) == "en-suite"
+    assert mismatch(facts(a), facts(spareroom(kind="room", ensuite=None))) is None
+
+
+def test_streets_and_postcodes_are_read_from_addresses():
+    assert streets("Flat 2, 12 Example Rd, London E8") == {"example road": "12"}
+    assert streets("Sample Court, Example Road, E8") == {"example road": None}  # "court": a block, not a street
+    assert streets("St Agnes Place, London SE11") == {"agnes place": None}
+    assert streets("Dalston") == {}
+    assert dedupe.postcode("Example Road, London e8 2zz") == "E8 2ZZ"
+    assert dedupe.postcode("Example Road, London E8") is None
+
+
+# ── Database ──────────────────────────────────────────────────────────────
+
+URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture
+def conn():
+    if not URL:
+        pytest.skip("TEST_DATABASE_URL not set")
+    c = db.connect(URL)
+    c.execute("drop table if exists listing_splits, commutes, matches, profiles, runs, listings cascade")
+    db.apply_schema(c)
+    yield c
+    c.close()
+
+
+def store(conn, *listings: Listing, first_seen: datetime | None = None) -> None:
+    for lst in listings:
+        db.upsert(conn, lst, None, None)
+        if first_seen:
+            conn.execute("update listings set first_seen_at = %s where id = %s", (first_seen, lst.id))
+
+
+def groups(conn) -> list[set[str]]:
+    rows = conn.execute("select group_id, array_agg(id order by id) as ids from listings "
+                        "where group_id is not null group by group_id order by 2")
+    return [set(r["ids"]) for r in rows]
+
+
+def profile(conn, criteria: dict | None = None, email: str | None = "me@example.com") -> int:
+    return conn.execute("insert into profiles (name, email, criteria) values ('Flats', %s, %s) returning id",
+                        (email, json.dumps(criteria or {"kinds": ["whole"]}))).fetchone()["id"]
+
+
+def test_backfill_groups_copies_once_and_rechecks_on_new_sightings(conn):
+    store(conn, flat(), spareroom(), flat("zoopla", "5", price_amount=1505),
+          flat("rightmove", "2", bedrooms=2, price_amount=1505))  # same block, but a 2 bed: a different flat
+    assert dedupe.link_pending(conn) == 2
+    assert groups(conn) == [{"rightmove:1", "spareroom:9", "zoopla:5"}]
+    assert dedupe.link_pending(conn) == 0  # nothing new sighted: nothing re-checked
+
+    # A new copy on another site is checked when it arrives, and joins the group.
+    store(conn, flat("openrent", "7", address="12 Example Road, E8"))
+    assert dedupe.link_pending(conn) == 1
+    assert groups(conn) == [{"openrent:7", "rightmove:1", "spareroom:9", "zoopla:5"}]
+    # Re-sighting a member re-checks it, and changes nothing.
+    db.touch(conn, flat())
+    assert dedupe.link_pending(conn) == 0 and len(groups(conn)) == 1
+
+
+def test_two_look_alikes_on_one_site_block_the_merge(conn):
+    # Two identical 1 beds in one block, both on Rightmove: the SpareRoom ad could be either.
+    store(conn, flat(), flat("rightmove", "2", lat=51.546150), spareroom())
+    dedupe.link_pending(conn)
+    assert groups(conn) == []
+    # The other way round: one Rightmove ad, two SpareRoom ads that both look like it.
+    conn.execute("delete from listings")
+    store(conn, flat(), spareroom(), spareroom("10", lat=51.546180))
+    dedupe.link_pending(conn)
+    assert groups(conn) == []
+
+
+def test_a_group_never_holds_two_listings_from_one_site(conn):
+    store(conn, flat(), spareroom(), flat("zoopla", "5"), spareroom("10", lat=51.546180))
+    conn.execute("update listings set group_id = 1 where id in ('rightmove:1', 'spareroom:9')")
+    conn.execute("update listings set group_id = 2 where id in ('zoopla:5', 'spareroom:10')")
+    assert dedupe.join(conn, "rightmove:1", "zoopla:5") == 0
+
+
+def test_a_new_copy_must_fit_every_member(conn):
+    # £1,500 and £1,512 fit (£15 tolerance), and so do £1,512 and £1,524, but £1,500 and £1,524 don't.
+    store(conn, flat(), spareroom(price_amount=1512, price_period="pcm"))
+    dedupe.link_pending(conn)
+    store(conn, flat("zoopla", "5", price_amount=1524))
+    dedupe.link_pending(conn)
+    assert groups(conn) == [{"rightmove:1", "spareroom:9"}]
+
+
+def test_listings_first_seen_weeks_apart_stay_apart(conn):
+    store(conn, flat(), first_seen=T0)
+    store(conn, spareroom(), first_seen=T0 + timedelta(days=40))
+    dedupe.link_pending(conn)
+    assert groups(conn) == []
+
+
+def test_split_stays_split(conn):
+    store(conn, flat(), spareroom(), flat("zoopla", "5"))
+    dedupe.link_pending(conn)
+    conn.execute("select split_listing('spareroom:9')")
+    assert groups(conn) == [{"rightmove:1", "zoopla:5"}]
+    conn.execute("select split_listing('zoopla:5')")  # the last pair: nobody left in the group
+    assert groups(conn) == []
+    assert conn.execute("select count(*) from listing_splits").fetchone()["count"] == 3
+    for lst in (flat(), spareroom(), flat("zoopla", "5")):
+        db.touch(conn, lst)
+    assert dedupe.link_pending(conn) == 0 and groups(conn) == []
+    conn.execute("select split_listing('rightmove:1')")  # not in a group: no-op
+
+
+def test_review_state_spreads_across_the_group(conn):
+    pid = profile(conn)
+    store(conn, flat(), spareroom(), flat("zoopla", "5"))
+    db.record_match(conn, pid, "rightmove:1", [])
+    db.record_match(conn, pid, "spareroom:9", [])
+    conn.execute("update matches set state = 'hidden' where listing_id = 'rightmove:1'")
+    dedupe.link_pending(conn)
+    states = {r["listing_id"]: r["state"] for r in conn.execute("select listing_id, state from matches")}
+    assert states == {"rightmove:1": "hidden", "spareroom:9": "hidden"}
+    # A copy that starts matching later starts hidden too; the user's state on it is kept on refresh.
+    db.record_match(conn, pid, "zoopla:5", ["station"])
+    db.record_match(conn, pid, "zoopla:5", [])
+    assert conn.execute("select state, unverified from matches where listing_id = 'zoopla:5'").fetchone() == \
+        {"state": "hidden", "unverified": []}
+
+
+def test_shortlist_beats_hide_when_copies_disagree(conn):
+    pid = profile(conn)
+    store(conn, flat(), spareroom())
+    for lid, state in [("rightmove:1", "hidden"), ("spareroom:9", "shortlisted")]:
+        db.record_match(conn, pid, lid, [])
+        conn.execute("update matches set state = %s where listing_id = %s", (state, lid))
+    dedupe.link_pending(conn)
+    assert {r["state"] for r in conn.execute("select state from matches")} == {"shortlisted"}
+
+
+TODAY = date(2026, 11, 28)
+
+
+def test_digest_sends_a_flat_once_with_every_site(conn):
+    pid = profile(conn)
+    store(conn, flat(), spareroom(), flat("rightmove", "2", bedrooms=2, price_amount=2100))
+    for lid in ("rightmove:1", "spareroom:9", "rightmove:2"):
+        db.record_match(conn, pid, lid, [])
+    dedupe.link_pending(conn)
+
+    sent = []
+    assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY)
+    [msg] = sent
+    assert msg["Subject"] == "Flats: 2 new matches, from £1,499 pcm"
+    text = msg.get_body(("plain",)).get_content()
+    assert "SpareRoom: https://example.com/spareroom/9" in text  # the cheaper copy leads
+    assert "Also on Rightmove (£1,500): https://example.com/rightmove/1" in text
+    assert 'Also on Rightmove (£1,500)</a>' in msg.get_body(("html",)).get_content()
+    assert conn.execute("select count(*) from matches where notified_at is null").fetchone()["count"] == 0
+
+    # Another site's copy turns up after the email went: it isn't sent again.
+    store(conn, flat("zoopla", "5"))
+    db.record_match(conn, pid, "zoopla:5", [])
+    dedupe.link_pending(conn)
+    assert digest.pending(conn, pid) == []
+
+
+def test_digest_skips_a_copy_of_a_flat_sent_before_the_groups_existed(conn):
+    pid = profile(conn)
+    store(conn, flat())
+    db.record_match(conn, pid, "rightmove:1", [])
+    digest.mark_sent(conn, pid, ["rightmove:1"])
+    store(conn, spareroom())
+    db.record_match(conn, pid, "spareroom:9", [])
+    assert [i.listing.id for i in digest.pending(conn, pid)] == ["spareroom:9"]  # not known to be a copy yet
+    dedupe.link_pending(conn)
+    assert digest.pending(conn, pid) == []
+
+
+class FakePlanner:
+    def __init__(self):
+        self.calls = 0
+
+    def commute(self, lat, lng, dest, day):
+        self.calls += 1
+        return Commute(30, "Victoria line")
+
+
+WORK = Destination("Work", 51.5, -0.1, 40)
+
+
+def test_commute_lookup_is_shared_by_copies_at_one_spot(conn):
+    crit = {"kinds": ["whole"], "commutes": [{"label": "Work", "lat": WORK.lat, "lng": WORK.lng, "max_minutes": 40}]}
+    pid = profile(conn, crit)
+    # One flat on two sites, ~9m apart; another on two sites with one postcode but rough pins ~300m apart.
+    near = [flat(), spareroom()]
+    far = [flat("rightmove", "2", price_amount=2000, address="Other Road, London E8 3YY", lat=51.55, lng=-0.06),
+           flat("zoopla", "6", price_amount=2000, address="Other Road, E8 3YY", lat=51.553, lng=-0.06)]
+    store(conn, *near, *far)
+    for lst in near + far:
+        db.record_match(conn, pid, lst.id, ["commute"])
+    dedupe.link_pending(conn)
+    assert len(groups(conn)) == 2
+
+    planner = FakePlanner()
+    refresh_commutes(conn, [Profile(pid, "Flats", Criteria.from_dict(crit))], planner)
+    assert planner.calls == 3  # the far-apart pair gets a lookup each
+    got = db.commutes_for(conn, [lst.id for lst in near + far])
+    assert all(got[lst.id][WORK.key]["minutes"] == 30 for lst in near + far)

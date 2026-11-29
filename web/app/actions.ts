@@ -4,10 +4,11 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SESSION_COOKIE, SESSION_MAX_AGE, safeEqual, sessionToken } from '@/lib/auth'
+import { getItems } from '@/lib/data'
 import { sql } from '@/lib/db'
 import { locate } from '@/lib/geocode'
 import { requireSession } from '@/lib/session'
-import { STATES, type Destination, type MatchState } from '@/lib/types'
+import { STATES, type Destination, type Item, type MatchState } from '@/lib/types'
 
 export async function logIn(_prev: { error?: string }, form: FormData): Promise<{ error?: string }> {
   const expected = process.env.SITE_PASSWORD
@@ -29,10 +30,22 @@ export async function logOut(): Promise<void> {
   redirect('/login')
 }
 
+/** Moves the listing's match, and the matches on its copies on other sites (see househunter/dedupe.py). */
 export async function setState(profileId: number, listingId: string, state: MatchState): Promise<void> {
   await requireSession()
   if (!STATES.includes(state)) throw new Error('unknown state')
-  await sql()`update matches set state = ${state} where profile_id = ${profileId} and listing_id = ${listingId}`
+  // to_jsonb(...)->>'group_id' is null rather than an error before the poller has added the column.
+  await sql()`update matches m set state = ${state} from listings l
+              where m.profile_id = ${profileId} and l.id = m.listing_id
+                and (l.id = ${listingId} or to_jsonb(l)->>'group_id' =
+                     (select to_jsonb(g)->>'group_id' from listings g where g.id = ${listingId}))`
+}
+
+/** "Not the same flat": take a copy out of its group for good. Returns the profile's items, regrouped. */
+export async function splitListing(profileId: number, listingId: string): Promise<Item[]> {
+  await requireSession()
+  await sql()`select split_listing(${listingId})`
+  return getItems(profileId)
 }
 
 export async function setNotes(profileId: number, listingId: string, notes: string): Promise<void> {
