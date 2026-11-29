@@ -15,13 +15,14 @@ Anything missing is left as None, so matching flags it rather than rejecting the
 import re
 from datetime import datetime
 
-from househunter.alerts.cards import Card, Message, bedrooms, cards, prices
+from househunter.alerts.cards import Bodies, Card, bedrooms, parse_cards, prices, without_bedrooms
 from househunter.models import Listing
 from househunter.sources import outcode_from
 
 SOURCE = "zoopla"
 BASE = "https://www.zoopla.co.uk"
 SENDER_DOMAINS = ("zoopla.co.uk",)  # alerts: propertyalerts@comms.zoopla.co.uk, propertyalerts@comms-2.zoopla.co.uk
+ALERT_SENDER = re.compile(r"alert")  # alert addresses' local part; other mail from the domain may list nothing
 
 _ID = re.compile(r"^https?://(?:www\.)?zoopla\.co\.uk/to-rent/details/(\d{5,10})(?:[/?#]|$)", re.I)
 _IMAGE = re.compile(r"^https?://lid\.zoocdn\.com/", re.I)  # listing photos; st.zoocdn.com is agent logos
@@ -31,7 +32,6 @@ _HEADLINE = re.compile(r"^(?P<what>.*?\b(?:bed|bedroom|studio|room|property|flat
 _REDUCED = re.compile(r"^(?:reduced|price reduced|was)\b", re.I)
 _AGENT_REF = re.compile(r"^[a-z]{2,6}\d{4,},\s*", re.I)
 _ROOM = re.compile(r"\broom\b|\bshare\b|\bhouse ?share\b|\bflat ?share\b", re.I)
-_TYPE = re.compile(r"^(?:\d{1,2}|[a-z]+)[\s-]*bed(?:room)?s?\s*", re.I)
 
 
 def listing_id(url: str) -> str | None:
@@ -39,15 +39,10 @@ def listing_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 
-def parse(body: Message, sent_at: datetime | None = None) -> tuple[list[Listing], int]:
+def parse(body: Bodies, sent_at: datetime | None = None) -> tuple[list[Listing], int]:
     """(listings, cards skipped because no price could be read)."""
-    found, skipped = [], 0
-    for card in cards(body, listing_id, lambda src: bool(_IMAGE.match(src)), _STOP):
-        if lst := parse_card(card, sent_at):
-            found.append(lst)
-        else:
-            skipped += 1
-    return found, skipped
+    return parse_cards(body, listing_id, lambda src: bool(_IMAGE.match(src)), _STOP,
+                       lambda card: parse_card(card, sent_at))
 
 
 def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
@@ -66,13 +61,13 @@ def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
             headline_at = i
     if price is None:
         return None
-    period = price.period or ("pw" if price.amount % 1 else "pcm")  # a bare "£450.38" is Zoopla's weekly figure
+    period = price.period or ("pw" if price.pence else "pcm")  # a bare "£450.00" is Zoopla's weekly figure
 
     headline = _HEADLINE.match(lines[headline_at]).group("what").strip() if headline_at is not None else None
     address = _address(lines, headline_at)
     is_room = bool(headline and _ROOM.search(headline) and not re.search(r"\d+\s*bed", headline, re.I))
     beds = bedrooms(headline) if headline else None
-    ptype = _TYPE.sub("", headline).strip() if headline else ""
+    ptype = without_bedrooms(headline) if headline else ""
     if beds == 0:
         ptype = re.sub(r"\bstudio\b", "", ptype, flags=re.I).strip() or "studio"
     return Listing(

@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+from househunter.models import Listing
+
 IdFromUrl = Callable[[str], str | None]
 
 _HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1""", re.I | re.S)
@@ -44,12 +46,13 @@ class Card:
 
 
 @dataclass
-class Message:
+class Bodies:
+    """A message's text: the HTML and plain-text parts (each None if absent)."""
     html: str | None
     plain: str | None
 
 
-def bodies(msg: EmailMessage) -> Message:
+def bodies(msg: EmailMessage) -> Bodies:
     """The message's HTML and plain-text bodies (parts joined), ignoring attachments."""
     parts: dict[str, list[str]] = {"text/html": [], "text/plain": []}
     for part in msg.walk():
@@ -61,7 +64,7 @@ def bodies(msg: EmailMessage) -> Message:
         except (LookupError, UnicodeError):  # unknown or wrong charset: decode what we can
             payload = part.get_payload(decode=True) or b""
             parts[kind].append(payload.decode("utf-8", errors="replace"))
-    return Message("\n".join(parts["text/html"]) or None, "\n".join(parts["text/plain"]) or None)
+    return Bodies("\n".join(parts["text/html"]) or None, "\n".join(parts["text/plain"]) or None)
 
 
 def unwrap(url: str, depth: int = 0) -> str:
@@ -122,7 +125,7 @@ def visible_lines(fragment: str, is_html: bool) -> list[str]:
     return [line for line in lines if line and not re.fullmatch(r"[()\s]*", line)]
 
 
-def cards(body: Message, id_from_url: IdFromUrl, image_ok: Callable[[str], bool] = lambda _: False,
+def cards(body: Bodies, id_from_url: IdFromUrl, image_ok: Callable[[str], bool] = lambda _: False,
           stop: re.Pattern | None = None) -> list[Card]:
     """Cards from the HTML body, or from the plain-text body if the HTML has none."""
     if body.html:
@@ -177,6 +180,7 @@ def _until(lines: list[str], stop: re.Pattern | None) -> list[str]:
 class Price:
     amount: float
     period: str | None  # None: no unit shown
+    pence: bool = False  # shown with pence ("£450.00"), the mark of a converted weekly figure
 
 
 def prices(line: str) -> list[Price]:
@@ -194,8 +198,25 @@ def prices(line: str) -> list[Price]:
             period = "pw"
         else:
             period = "pa"
-        out.append(Price(amount, period))
+        out.append(Price(amount, period, m.group(2) is not None))
     return out
+
+
+def parse_cards(body: Bodies, id_from_url: IdFromUrl, image_ok: Callable[[str], bool], stop: re.Pattern,
+                parse_card: Callable[[Card], Listing | None]) -> tuple[list[Listing], int]:
+    """(listings, cards skipped because parse_card found no price)."""
+    found, skipped = [], 0
+    for card in cards(body, id_from_url, image_ok, stop):
+        if lst := parse_card(card):
+            found.append(lst)
+        else:
+            skipped += 1
+    return found, skipped
+
+
+def without_bedrooms(text: str) -> str:
+    """"4 bed terraced" -> "terraced", "2 Bed Flat" -> "Flat"."""
+    return re.sub(r"^(?:\d{1,2}|[a-z]+)[\s-]*bed(?:room)?s?\s*", "", text, flags=re.I).strip()
 
 
 _NUMBER_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten".split())}

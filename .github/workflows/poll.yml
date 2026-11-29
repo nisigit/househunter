@@ -33,6 +33,8 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           ALERTS_IMAP_ADDRESS: ${{ secrets.ALERTS_IMAP_ADDRESS }}
           ALERTS_IMAP_PASSWORD: ${{ secrets.ALERTS_IMAP_PASSWORD }}
+          ALERTS_IMAP_HOST: ${{ vars.ALERTS_IMAP_HOST }}       # optional repo variables; default imap.gmail.com
+          ALERTS_IMAP_FOLDER: ${{ vars.ALERTS_IMAP_FOLDER }}   # and INBOX
       # Runs even if one source failed, so matches from the others still go out.
       - if: success() || failure()
         run: uv run python -m househunter.digest

@@ -12,7 +12,8 @@ import httpx
 import pytest
 
 from househunter import alerts
-from househunter.alerts import cards, openrent, zoopla
+from househunter.alerts import cards, mailbox, openrent, zoopla
+from househunter.alerts.mailbox import Checkpoint
 from househunter.commute import Destination
 from househunter.geo import distance_to_ring_m
 from househunter.matching import Area, Criteria, match
@@ -22,7 +23,7 @@ from tests.alert_mail import (FakeIMAP, mail, openrent_card, openrent_html, open
                               zoopla_card, zoopla_html, zoopla_mail, ZOOPLA_PLAIN, SENT)
 
 
-def body(raw: bytes) -> cards.Message:
+def body(raw: bytes) -> cards.Bodies:
     return cards.bodies(email.message_from_bytes(raw, policy=policy.default))
 
 
@@ -34,10 +35,11 @@ def test_zoopla_cards_from_html():
         zoopla_card("99000002", "&pound;450.38", "3 bed end terrace to rent", "abcd0012345, Quill Street, Hackney, E9"),
         zoopla_card("99000003", "&pound;1,300 pcm", "Studio to rent", "Example Court, N1 7ZZ"),
         zoopla_card("99000004", "&pound;900 pcm", "Room to rent", "Testbed Road, London E5"),
+        zoopla_card("99000010", "&pound;450.00", "1 bed flat to rent", "Lantern Row, E8"),
     ])
     found, skipped = zoopla.parse(body(raw), SENT)
     assert skipped == 0
-    flat, weekly, studio, room = found
+    flat, weekly, studio, room, round_weekly = found
     assert (flat.id, flat.url) == ("zoopla:99000001", "https://www.zoopla.co.uk/to-rent/details/99000001/")
     assert (flat.kind, flat.price_pcm, flat.price_period, flat.bedrooms, flat.property_type) == \
         ("whole", 1950, "pcm", 2, "flat")
@@ -49,6 +51,7 @@ def test_zoopla_cards_from_html():
     assert (weekly.address, weekly.property_type) == ("Quill Street, Hackney, E9", "end terrace")
     assert (studio.bedrooms, studio.outcode) == (0, "N1")
     assert (room.kind, room.bedrooms, room.price_pcm) == ("room", None, 900)
+    assert (round_weekly.price_period, round_weekly.price_pcm) == ("pw", 1950)  # pence shown, even if zero
 
 
 def test_zoopla_price_reduced_and_missing_fields():
@@ -68,7 +71,7 @@ def test_zoopla_price_reduced_and_missing_fields():
 
 
 def test_zoopla_plain_part_alone_has_no_listings():
-    assert zoopla.parse(cards.Message(None, ZOOPLA_PLAIN), SENT) == ([], 0)
+    assert zoopla.parse(cards.Bodies(None, ZOOPLA_PLAIN), SENT) == ([], 0)
 
 
 def test_tracking_wrapped_links_are_unwrapped():
@@ -113,7 +116,7 @@ def test_openrent_cards_from_html():
 
 
 def test_openrent_plain_text_only():
-    found, _ = openrent.parse(cards.Message(None, openrent_plain(OPENRENT_CARDS)), SENT)
+    found, _ = openrent.parse(cards.Bodies(None, openrent_plain(OPENRENT_CARDS)), SENT)
     assert [(lst.source_id, lst.price_pcm, lst.bedrooms, lst.address) for lst in found] == [
         ("9900001", 1950, 2, "Lantern Row, Hackney, E8"),
         ("9900002", 1250, 0, "Quill Street, N1 7ZZ"),
@@ -124,18 +127,18 @@ def test_openrent_plain_text_only():
 
 def test_openrent_other_layout_never_takes_the_search_criteria_price():
     html = openrent_html([openrent_card("9900004", "Lantern Row, E8"), openrent_card("9900005", "Lovely home")])
-    found, skipped = openrent.parse(cards.Message(html, None), SENT)
+    found, skipped = openrent.parse(cards.Bodies(html, None), SENT)
     assert found == [] and skipped == 2  # no listing price: the footer's "£1000 - £2500 / month" isn't one
     html = openrent_html([openrent_card("9900006", "1 Bed Flat")]).replace(
         "View Property", "£1,400 per month · Lantern Row, E8 · View Property")
-    [lst], _ = openrent.parse(cards.Message(html, None), SENT)
+    [lst], _ = openrent.parse(cards.Bodies(html, None), SENT)
     assert (lst.price_pcm, lst.bedrooms) == (1400, 1)
 
 
 def test_openrent_long_links():
     href = "https://www.openrent.co.uk/property-to-rent/london/2-bed-flat-lantern-row-e8/9900007?utm_campaign=x"
     html = openrent_html([openrent_card("9900007", "2 Bed Flat, Lantern Row, E8 - £1,800", href=href)])
-    [lst], _ = openrent.parse(cards.Message(html, None), SENT)
+    [lst], _ = openrent.parse(cards.Bodies(html, None), SENT)
     assert lst.id == "openrent:9900007" and lst.url == "https://www.openrent.co.uk/9900007"
 
 
@@ -147,26 +150,26 @@ def msg(raw: bytes):
 
 def test_authentication_results():
     z = ("zoopla.co.uk",)
-    assert alerts.authenticated(msg(zoopla_mail([])), z)
+    assert mailbox.authenticated(msg(zoopla_mail([])), z)
     dkim_only = "mx.google.com; dkim=pass header.i=@comms-2.zoopla.co.uk header.s=s1; spf=softfail; dmarc=none"
-    assert alerts.authenticated(msg(zoopla_mail([], auth=dkim_only)), z)
-    assert not alerts.authenticated(msg(zoopla_mail([], auth=None)), z)
+    assert mailbox.authenticated(msg(zoopla_mail([], auth=dkim_only)), z)
+    assert not mailbox.authenticated(msg(zoopla_mail([], auth=None)), z)
     failed = "mx.google.com; dkim=fail header.i=@zoopla.co.uk; dmarc=fail (p=REJECT) header.from=zoopla.co.uk"
-    assert not alerts.authenticated(msg(zoopla_mail([], auth=failed)), z)
+    assert not mailbox.authenticated(msg(zoopla_mail([], auth=failed)), z)
     lookalike = "mx.google.com; dkim=pass header.i=@notzoopla.co.uk; dmarc=pass header.from=notzoopla.co.uk"
-    assert not alerts.authenticated(msg(zoopla_mail([], auth=lookalike)), z)
+    assert not mailbox.authenticated(msg(zoopla_mail([], auth=lookalike)), z)
     # A sender can add its own Authentication-Results, but only below the receiving server's (topmost) one.
     spoof = msg(mail("propertyalerts@zoopla.co.uk", zoopla_html([]), None, auth=failed))
     spoof["Authentication-Results"] = "mx.google.com; dmarc=pass header.from=zoopla.co.uk"
-    assert not alerts.authenticated(spoof, z)
+    assert not mailbox.authenticated(spoof, z)
 
 
-def test_sender_domains_and_newsletters():
+def test_sender_domains():
     z = ("zoopla.co.uk",)
-    assert alerts._sender_ok(msg(zoopla_mail([])), z)
-    assert not alerts._sender_ok(msg(mail("news@email.zoopla.co.uk", "<p>Tips</p>", None)), z)
-    assert not alerts._sender_ok(msg(mail("alerts@zoopla.co.uk.example.net", "<p>x</p>", None)), z)
-    assert not alerts._sender_ok(msg(mail("alerts@evilzoopla.co.uk", "<p>x</p>", None)), z)
+    assert mailbox.from_domain(msg(zoopla_mail([])), z) == "propertyalerts"
+    assert mailbox.from_domain(msg(mail("news@email.zoopla.co.uk", "<p>Tips</p>", None)), z) == "news"
+    assert mailbox.from_domain(msg(mail("alerts@zoopla.co.uk.example.net", "<p>x</p>", None)), z) is None
+    assert mailbox.from_domain(msg(mail("alerts@evilzoopla.co.uk", "<p>x</p>", None)), z) is None
 
 
 def test_settings_from_env():
@@ -184,6 +187,9 @@ def test_settings_from_env():
     assert alerts.Settings.from_env({"GMAIL_ADDRESS": "a@example.invalid", "GMAIL_APP_PASSWORD": "pw",
                                      "ALERTS_IMAP_ADDRESS": "b@example.invalid"}) is None
     assert "example" not in s.key and len(s.key) == 16
+    bad = alerts.Settings.from_env({"GMAIL_ADDRESS": "a@example.invalid", "GMAIL_APP_PASSWORD": "pw",
+                                    "ALERTS_LOOKBACK_DAYS": "two weeks"})
+    assert bad.lookback_days == 14  # a typo doesn't stop the poll
 
 
 # ── Mailbox reading and checkpoints ─────────────────────────────────────────
@@ -230,7 +236,7 @@ def test_reads_each_mail_once_and_read_only():
     cps = alerts.MemoryCheckpoints()
     src = source(imap, checkpoints=cps)
     assert ids(src.collect(None, None, lambda _: False)) == ["99000011", "99000012"]
-    assert cps.get("zoopla", SETTINGS.key) == (7, 101)
+    assert cps.get("zoopla", SETTINGS.key) == Checkpoint(7, 101)
     assert ids(source(imap, "openrent", cps).collect(None, None, lambda _: False)) == ["9900011"]
 
     # Nothing new: nothing fetched (the server still answers "102:*" with 101, which is filtered out).
@@ -256,7 +262,7 @@ def test_new_uidvalidity_rereads_the_window():
     list(source(imap, checkpoints=cps).collect(None, None, lambda _: False))
     imap.uidvalidity = 8
     assert ids(source(imap, checkpoints=cps).collect(None, None, lambda _: False)) == ["99000021"]
-    assert cps.get("zoopla", SETTINGS.key) == (8, 5)
+    assert cps.get("zoopla", SETTINGS.key) == Checkpoint(8, 5)
 
 
 def test_checkpoint_waits_until_every_listing_is_consumed():
@@ -277,19 +283,39 @@ def test_latest_mail_wins_for_a_listing_in_several_mails():
     assert lst.price_pcm == 1500 and lst.raw["reduced"] is True
     assert lst.listed_at == datetime(2026, 11, 20, tzinfo=timezone.utc)  # first seen in the earlier mail
 
+    # A later card without a headline keeps the earlier description.
+    imap = FakeIMAP({1: zoopla_mail([card(99000042, headline="2 bed flat to rent")]),
+                     2: zoopla_mail([card(99000042, headline="")])})
+    [lst] = source(imap).collect(None, None, lambda _: False)
+    assert (lst.title, lst.bedrooms, lst.property_type) == ("2 bed flat", 2, "flat")
+
 
 def test_unauthenticated_and_unreadable_mail_fail_the_run_but_move_on():
     imap = FakeIMAP({
         1: zoopla_mail([card(99000051)], auth=None),
         2: mail("propertyalerts@comms.zoopla.co.uk", "<p>New layout £1,500 pcm</p>", None),
         3: zoopla_mail([card(99000052)]),
+        4: mail("news@email.zoopla.co.uk", "<p>Our tips: save £100 on moving</p>", None),  # not an alert
     })
     cps = alerts.MemoryCheckpoints()
-    got = []
-    with pytest.raises(alerts.AlertsError, match="1 failed sender checks, 1 had prices"):
-        for lst in source(imap, checkpoints=cps).collect(None, None, lambda _: False):
-            got.append(lst.source_id)
-    assert got == ["99000052"] and cps.get("zoopla", SETTINGS.key) == (7, 3)
+    src = source(imap, checkpoints=cps)
+    assert ids(src.collect(None, None, lambda _: False)) == ["99000052"]
+    assert src.error == "alert mail not read: 1 failed sender checks, 1 had no listing we could parse"
+    assert cps.get("zoopla", SETTINGS.key) == Checkpoint(7, 4)
+
+    # After a fix, --reread-alerts reads the window again despite the checkpoint.
+    again = source(imap, checkpoints=cps)
+    again.reread = True
+    assert ids(again.collect(None, None, lambda _: False)) == ["99000052"]
+
+
+def test_parse_errors_report_only_their_type(monkeypatch, caplog):
+    def broken(body, sent_at):
+        raise ValueError("Lantern Row, E8 from propertyalerts@comms.zoopla.co.uk")
+    monkeypatch.setattr(zoopla, "parse", broken)
+    src = source(FakeIMAP({1: zoopla_mail([card(99000053)])}))
+    assert list(src.collect(None, None, lambda _: False)) == []
+    assert src.error and "Lantern" not in caplog.text and "ValueError" in caplog.text
 
 
 def test_mailbox_failure_reports_only_the_exception_type():
@@ -304,9 +330,9 @@ def test_logs_hold_counts_only(caplog):
     imap = FakeIMAP({1: zoopla_mail([card(99000071, address="Lantern Row, London E8 3ZZ")]),
                      2: mail("propertyalerts@comms.zoopla.co.uk", "<p>New layout £1,500 pcm</p>", None)})
     caplog.set_level(logging.DEBUG)
-    with pytest.raises(alerts.AlertsError):
-        list(source(imap).collect(None, None, lambda _: False))
-    text = caplog.text + "".join(str(r.args) for r in caplog.records)
+    src = source(imap)
+    list(src.collect(None, None, lambda _: False))
+    text = caplog.text + "".join(str(r.args) for r in caplog.records) + src.error
     for secret in ("Lantern", "E8", "inbox@example.invalid", "propertyalerts", "zoopla.co.uk/to-rent",
                    "New listings", "pw"):
         assert secret not in text, secret
@@ -377,6 +403,12 @@ def test_enrich_precise_approximate_and_retry_later():
     assert (approx.lat, approx.location_approx, approx.detail_fetched) == (51.5460, True, True)
     down = source(FakeIMAP(), geocoder=StubGeocoder(fail=True)).enrich(None, flat("Lantern Row, E8"))
     assert down.lat is None and not down.detail_fetched  # retried by a later poll's catch-up
+
+    class Broken(StubGeocoder):
+        def outcode(self, oc):
+            raise RuntimeError(f"unexpected reply for {oc}")
+    bug = source(FakeIMAP(), geocoder=Broken()).enrich(None, flat("Lantern Row, E8"))  # doesn't raise
+    assert bug.lat is None and not bug.detail_fetched
 
 
 # ── Matching an approximate location ────────────────────────────────────────

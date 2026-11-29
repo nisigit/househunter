@@ -128,6 +128,9 @@ def poll_source(name: str, profiles: list[Profile], conn=None, max_pages: int = 
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
         log.exception("%s failed", name)
+    else:
+        if error := getattr(module, "error", None):  # a source that carried on past a problem (alert mail)
+            log.error("%s: %s", name, error)
     finally:
         if conn:
             db.finish_run(conn, run_id, seen, new, client.requests_made, error)
@@ -208,6 +211,8 @@ def main() -> None:
     ap.add_argument("--max-pages", type=int, default=5)
     ap.add_argument("--max-details", type=int, default=40)
     ap.add_argument("--max-commutes", type=int, default=120, help="TfL journey lookups per run")
+    ap.add_argument("--reread-alerts", action="store_true",
+                    help="read the whole lookback window of alert mail again, e.g. after a parser fix")
     ap.add_argument("--dry-run", action="store_true", help="no database; print matches")
     ap.add_argument("--criteria", type=Path, help="JSON criteria file (dry runs)")
     args = ap.parse_args()
@@ -225,8 +230,8 @@ def main() -> None:
             log.warning("no active profiles; collecting without matching")
 
     failed = False
-    mailbox = alerts.Settings.from_env()
-    if mailbox is None and set(args.sources) & set(ALERT_SOURCES):
+    alert_mailbox = alerts.Settings.from_env()
+    if alert_mailbox is None and set(args.sources) & set(ALERT_SOURCES):
         log.info("alerts: no mailbox configured (ALERTS_IMAP_* or GMAIL_*); skipping %s",
                  ", ".join(n for n in args.sources if n in ALERT_SOURCES))
     checkpoints = alerts.DbCheckpoints(conn) if conn else alerts.MemoryCheckpoints()
@@ -234,15 +239,17 @@ def main() -> None:
     for name in args.sources:
         module = None
         if name in ALERT_SOURCES:
-            if mailbox is None:
+            if alert_mailbox is None:
                 continue
-            module = alerts.AlertSource(name, mailbox, checkpoints, geocoder)
+            module = alerts.AlertSource(name, alert_mailbox, checkpoints, geocoder, reread=args.reread_alerts)
         found = poll_source(name, profiles, conn, args.max_pages, args.max_details, module)
         if args.dry_run:
             for _, lst, unverified in found:
                 flag = f"  [unverified: {', '.join(unverified)}]" if unverified else ""
                 print(f"{lst.source:9} £{lst.price_pcm:>5} {lst.kind:5} {lst.outcode or '?':5} {lst.title[:60]}{flag}\n"
                       f"          {lst.url}")
+    if geocoder.requests_made:
+        log.info("postcodes: lookups=%d failures=%d", geocoder.requests_made, geocoder.failures)
     if conn:
         try:
             rematch_changed_profiles(conn, profiles)

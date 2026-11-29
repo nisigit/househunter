@@ -13,7 +13,7 @@ price. OpenRent rents are monthly. Anything missing is left as None, so matching
 import re
 from datetime import datetime
 
-from househunter.alerts.cards import Card, Message, bedrooms, cards, prices
+from househunter.alerts.cards import Bodies, Card, bedrooms, parse_cards, prices, without_bedrooms
 from househunter.models import Listing
 from househunter.sources import outcode_from
 
@@ -22,6 +22,7 @@ BASE = "https://www.openrent.co.uk"
 # Alerts come from searchalert-donotreply@openrent.co.uk. OpenRent also sends from user.openrent.com, but that's
 # messages from landlords, not alerts, so it's left out.
 SENDER_DOMAINS = ("openrent.co.uk",)
+ALERT_SENDER = re.compile(r"alert")  # alert address's local part; other mail from the domain may list nothing
 
 _ID = re.compile(r"^https?://(?:www\.)?openrent\.co\.uk/(?:property-to-rent/(?:[^/?#\s]+/)+)?(\d{5,9})(?:[/?#]|$)",
                  re.I)
@@ -29,7 +30,6 @@ _IMAGE = re.compile(r"^https?://imagescdn\.openrent\.co\.uk/", re.I)  # staticcd
 _STOP = re.compile(r"Your saved search criteria|Properties not suitable|Update Saved Search|Kind Regards", re.I)
 _CARD = re.compile(r"^(?P<what>[^,£]+?),\s*(?P<address>.+?)\s+[-–—]\s+(?P<price>£.*)$")
 _ROOM = re.compile(r"\broom\b", re.I)
-_TYPE = re.compile(r"^(?:\d{1,2}|[a-z]+)[\s-]*bed(?:room)?s?\s*", re.I)
 
 
 def listing_id(url: str) -> str | None:
@@ -37,15 +37,10 @@ def listing_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 
-def parse(body: Message, sent_at: datetime | None = None) -> tuple[list[Listing], int]:
+def parse(body: Bodies, sent_at: datetime | None = None) -> tuple[list[Listing], int]:
     """(listings, cards skipped because no price could be read)."""
-    found, skipped = [], 0
-    for card in cards(body, listing_id, lambda src: bool(_IMAGE.match(src)), _STOP):
-        if lst := parse_card(card, sent_at):
-            found.append(lst)
-        else:
-            skipped += 1
-    return found, skipped
+    return parse_cards(body, listing_id, lambda src: bool(_IMAGE.match(src)), _STOP,
+                       lambda card: parse_card(card, sent_at))
 
 
 def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
@@ -63,7 +58,7 @@ def parse_card(card: Card, sent_at: datetime | None) -> Listing | None:
         return None
     is_room = bool(what and _ROOM.search(what))
     beds = bedrooms(what) if what and not is_room else None
-    ptype = _TYPE.sub("", what).strip() if what and not is_room else None
+    ptype = without_bedrooms(what) if what and not is_room else None
     return Listing(
         source=SOURCE,
         source_id=card.listing_id,

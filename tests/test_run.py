@@ -150,6 +150,19 @@ def test_mailbox_failure_leaves_other_sources_running(conn, monkeypatch, caplog)
     assert conn.execute("select count(*) from listings").fetchone()["count"] == 1
 
 
+def test_unreadable_alert_fails_the_run_but_still_catches_up(conn):
+    from tests.alert_mail import mail
+    imap = FakeIMAP({1: zoopla_mail([zoopla_card("99000301", "&pound;1,500 pcm", "1 bed flat to rent",
+                                                 "Lantern Row, E8")])})
+    p = profile(conn, {"kinds": ["whole"]})
+    run.poll_source("zoopla", [p], conn, module=alert_source(conn, imap, StubGeocoder(fail=True)))
+    imap.messages[2] = mail("propertyalerts@comms.zoopla.co.uk", "<p>New layout £1,500 pcm</p>", None)
+    run.poll_source("zoopla", [p], conn, module=alert_source(conn, imap))
+    errors = [r["error"] for r in conn.execute("select error from runs order by id")]
+    assert errors == [None, "alert mail not read: 0 failed sender checks, 1 had no listing we could parse"]
+    assert conn.execute("select lat from listings").fetchone()["lat"] == 51.546  # located by the catch-up
+
+
 def test_main_skips_alerts_without_a_mailbox(conn, monkeypatch, caplog):
     for key in ("ALERTS_IMAP_ADDRESS", "ALERTS_IMAP_PASSWORD", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"):
         monkeypatch.delenv(key, raising=False)
