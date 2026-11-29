@@ -40,7 +40,7 @@ class FakeSource:
 @pytest.fixture
 def conn(monkeypatch):
     c = db.connect(URL)
-    c.execute("drop table if exists alert_checkpoints, commutes, matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists alert_checkpoints, poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     yield c
     c.close()

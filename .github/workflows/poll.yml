@@ -1,10 +1,10 @@
 name: poll
 
 # Collect new listings and match them against saved profiles.
+# Started twice an hour (06:07-23:37 UTC) by a pg_cron job in Supabase: see househunter/trigger.py. No `schedule`
+# trigger: GitHub's fired no runs at all here, and GitHub disables scheduled workflows after 60 days without repo
+# activity, which would also refuse the dispatches.
 on:
-  schedule:
-    - cron: "7,37 6-23 * * *"   # poll: twice an hour, 06:07-23:37 UTC (off :00, when GitHub drops scheduled runs)
-    - cron: "17 5 * * 1"        # keepalive: weekly
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +16,6 @@ permissions:
 
 jobs:
   poll:
-    if: github.event.schedule != '17 5 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -42,14 +41,3 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-
-  # GitHub disables scheduled workflows after 60 days without repo activity; re-enabling resets that clock.
-  keepalive:
-    if: github.event.schedule == '17 5 * * 1'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/poll.yml/enable"
-        env:
-          GH_TOKEN: ${{ github.token }}

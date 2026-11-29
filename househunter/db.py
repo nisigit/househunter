@@ -1,6 +1,7 @@
 import json
 import os
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 import psycopg
@@ -174,11 +175,25 @@ def active_profiles(conn: psycopg.Connection) -> list[dict]:
     return list(conn.execute("select id, name, email, criteria from profiles where active order by id"))
 
 
+# Review states, strongest first, as SQL: when copies of one flat disagree, the group takes the furthest the
+# user got with any copy. Shortlisted beats hidden, so merging never hides something the user liked.
+STATE_RANK = "case {} when 'enquired' then 3 when 'shortlisted' then 2 when 'hidden' then 1 else 0 end"
+
+
 def record_match(conn: psycopg.Connection, profile_id: int, listing_id: str, unverified: list[str]) -> None:
+    """A new match on a copy of a flat already in a duplicate group starts in the state the user gave the
+    group, and counts as sent if the flat was (see househunter/dedupe.py): hiding one copy hides copies
+    found later too, and a flat is emailed once."""
     conn.execute(
-        """insert into matches (profile_id, listing_id, unverified) values (%s, %s, %s)
+        f"""insert into matches (profile_id, listing_id, unverified, state, notified_at)
+           select %(p)s, %(l)s, %(u)s, coalesce(g.state, 'new'), g.notified_at from (
+               select (array_agg(m.state order by {STATE_RANK.format("m.state")} desc))[1] as state,
+                      min(m.notified_at) as notified_at
+               from matches m join listings o on o.id = m.listing_id
+               join listings me on me.group_id = o.group_id and me.id <> o.id
+               where me.id = %(l)s and m.profile_id = %(p)s) g
            on conflict (profile_id, listing_id) do update set unverified = excluded.unverified""",
-        (profile_id, listing_id, unverified),
+        {"p": profile_id, "l": listing_id, "u": unverified},
     )
 
 
@@ -215,3 +230,21 @@ def save_alert_checkpoint(conn: psycopg.Connection, source: str, mailbox: str, u
                last_uid = excluded.last_uid, updated_at = now()""",
         (source, mailbox, uidvalidity, last_uid),
     )
+
+
+def poll_token_expiry(conn: psycopg.Connection) -> datetime | None:
+    """When the GitHub token that starts each poll expires (see househunter/trigger.py); None if unknown or never."""
+    row = conn.execute("select token_expires_at from poll_trigger").fetchone()
+    return row["token_expires_at"] if row else None
+
+
+def set_poll_token_expiry(conn: psycopg.Connection, expires_at: datetime | None) -> None:
+    conn.execute(
+        """insert into poll_trigger (token_expires_at) values (%s)
+           on conflict (id) do update set token_expires_at = excluded.token_expires_at, updated_at = now()""",
+        (expires_at,),
+    )
+
+
+def last_poll_started(conn: psycopg.Connection) -> datetime | None:
+    return conn.execute("select max(started_at) as t from runs").fetchone()["t"]

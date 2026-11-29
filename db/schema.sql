@@ -100,6 +100,14 @@ create table if not exists alert_checkpoints (
     primary key (source, mailbox)
 );
 
+-- One row, written by `python -m househunter.trigger install`: Supabase pg_cron starts each poll with a GitHub
+-- token (kept in Supabase Vault, never here), and the digest warns before that token expires.
+create table if not exists poll_trigger (
+    id                boolean primary key default true check (id),
+    token_expires_at  timestamptz,               -- null: no expiry, or unknown
+    updated_at        timestamptz not null default now()
+);
+
 -- Supabase serves the public schema over its Data API to anyone holding the project's anon key.
 -- RLS with no policies closes that door; the worker connects as the table owner, which bypasses RLS.
 alter table listings enable row level security;
@@ -108,3 +116,46 @@ alter table matches enable row level security;
 alter table runs enable row level security;
 alter table commutes enable row level security;
 alter table alert_checkpoints enable row level security;
+alter table poll_trigger enable row level security;
+
+-- Cross-source duplicates (see househunter/dedupe.py): listings believed to be the same property, one per
+-- source, share a group_id; null means the listing stands alone. dedupe_at is when the poller last looked
+-- for its duplicates, so it re-checks only listings sighted since. listing_splits holds pairs the user said
+-- are different flats: the poller never puts them in one group again.
+create sequence if not exists listing_group_ids;
+alter table listings add column if not exists group_id bigint;
+alter table listings add column if not exists dedupe_at timestamptz;
+create index if not exists listings_group on listings (group_id) where group_id is not null;
+create table if not exists listing_splits (
+    a           text not null references listings (id) on delete cascade,
+    b           text not null references listings (id) on delete cascade,
+    created_at  timestamptz not null default now(),
+    primary key (a, b),
+    check (a < b)
+);
+alter table listing_splits enable row level security;
+-- "Not the same flat" in the web app: take a listing out of its group, for good. Both flats keep the
+-- group's review state and sent mark: which listing the user acted on (or was emailed) can't be told apart,
+-- so the split shows both, side by side in the same tab, for the user to sort out.
+create or replace function split_listing(listing text) returns void language plpgsql as $$
+declare g bigint;
+begin
+    select group_id into g from listings where id = listing;
+    if g is null then return; end if;
+    -- Lock the group in id order, as the poller's merge does, then re-read in case it changed meanwhile.
+    perform 1 from listings where group_id = g or id = listing order by id for update;
+    select group_id into g from listings where id = listing;
+    if g is null then return; end if;
+    insert into listing_splits (a, b)
+        select least(listing, id), greatest(listing, id) from listings where group_id = g and id <> listing
+        on conflict do nothing;
+    update listings set group_id = null where id = listing;
+    update listings set group_id = null where group_id = g and (select count(*) from listings where group_id = g) < 2;
+end $$;
+-- Only the web app (table owner) calls it; keep it off Supabase's Data API roles.
+revoke execute on function split_listing(text) from public;
+do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+        revoke execute on function split_listing(text) from anon, authenticated;
+    end if;
+end $$;

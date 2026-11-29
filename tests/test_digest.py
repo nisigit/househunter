@@ -60,7 +60,7 @@ def conn():
     if not URL:
         pytest.skip("TEST_DATABASE_URL not set")
     c = db.connect(URL)
-    c.execute("drop table if exists alert_checkpoints, commutes, matches, profiles, runs, listings cascade")
+    c.execute("drop table if exists alert_checkpoints, poll_trigger, listing_splits, commutes, matches, profiles, runs, listings cascade")
     db.apply_schema(c)
     yield c
     c.close()
@@ -118,3 +118,18 @@ def test_commute_lines_follow_profile_places():
     text = render_text("Flats", [it], c, more=0, today=TODAY)
     assert "Work: 32 min by Windrush line, District line" in text
     assert "Gym: no public transport route found" in text
+
+
+def test_token_expiry_warning_in_the_footer(conn):
+    from datetime import UTC, datetime
+    seed(conn, 1)
+    sent = []
+    db.set_poll_token_expiry(conn, datetime(2026, 12, 20, tzinfo=UTC))  # 22 days away: no warning yet
+    assert digest.token_notice(conn, TODAY) is None
+    db.set_poll_token_expiry(conn, datetime(2026, 12, 12, tzinfo=UTC))
+    assert digest.send_digests(conn, "bot@example.com", sent.append, TODAY)
+    text, html = (sent[0].get_body((kind,)).get_content() for kind in ("plain", "html"))
+    assert "starts each poll expires on 12 December" in text and "starts each poll expires on 12 December" in html
+    assert "python -m househunter.trigger install" in text
+    db.set_poll_token_expiry(conn, datetime(2026, 11, 27, tzinfo=UTC))
+    assert "expired on 27 November" in digest.token_notice(conn, TODAY)

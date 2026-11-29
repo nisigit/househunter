@@ -4,10 +4,11 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SESSION_COOKIE, SESSION_MAX_AGE, safeEqual, sessionToken } from '@/lib/auth'
+import { getItems, hasGroups } from '@/lib/data'
 import { sql } from '@/lib/db'
 import { locate } from '@/lib/geocode'
 import { requireSession } from '@/lib/session'
-import { STATES, type Destination, type MatchState } from '@/lib/types'
+import { STATES, type Destination, type Item, type MatchState } from '@/lib/types'
 
 export async function logIn(_prev: { error?: string }, form: FormData): Promise<{ error?: string }> {
   const expected = process.env.SITE_PASSWORD
@@ -29,10 +30,30 @@ export async function logOut(): Promise<void> {
   redirect('/login')
 }
 
+// Server actions take any arguments by direct POST, not only what the board sends.
+function checkIds(profileId: unknown, listingId: unknown): void {
+  if (!Number.isInteger(profileId)) throw new Error('bad profile id')
+  if (typeof listingId !== 'string' || !listingId || listingId.length > 200) throw new Error('bad listing id')
+}
+
+/** Moves the listing's match, and the matches on its copies on other sites (see househunter/dedupe.py). */
 export async function setState(profileId: number, listingId: string, state: MatchState): Promise<void> {
   await requireSession()
+  checkIds(profileId, listingId)
   if (!STATES.includes(state)) throw new Error('unknown state')
-  await sql()`update matches set state = ${state} where profile_id = ${profileId} and listing_id = ${listingId}`
+  const copies = (await hasGroups())
+    ? sql()`or l.group_id = (select g.group_id from listings g where g.id = ${listingId})`
+    : sql()``
+  await sql()`update matches m set state = ${state} from listings l
+              where m.profile_id = ${profileId} and l.id = m.listing_id and (l.id = ${listingId} ${copies})`
+}
+
+/** "Not the same flat": take a copy out of its group for good. Returns the profile's items, regrouped. */
+export async function splitListing(profileId: number, listingId: string): Promise<Item[]> {
+  await requireSession()
+  checkIds(profileId, listingId)
+  await sql()`select split_listing(${listingId})`
+  return getItems(profileId)
 }
 
 export async function setNotes(profileId: number, listingId: string, notes: string): Promise<void> {
