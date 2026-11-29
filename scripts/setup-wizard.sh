@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=9
+TOTAL_STAGES=10
 
 cd "$(dirname "$0")/.."   # repo root: .env, uv project and gh's repo detection all live here
 for tool in uv gh; do
@@ -389,8 +389,38 @@ else
 fi
 pause
 
+# ── 10 ────────────────────────────────────────────────────────────────────
+stage "Schedule: a poll every 30 minutes, 06:00-23:59 UTC"
+say "GitHub's own schedule doesn't fire reliably, so Supabase starts each poll: a pg_cron job"
+say "asks GitHub to run poll.yml at :07 and :37 from 06:00 to 23:59 UTC. It needs a GitHub token"
+say "that can manage this repository's Actions runs (start, cancel, delete) and nothing else."
+if confirm "Set up the schedule now?"; then
+  open_url "https://github.com/settings/personal-access-tokens/new"
+  step "Token name: househunter poll trigger. Resource owner: your account."
+  step "Expiration: the longest you're comfortable with, e.g. Custom, a year from today."
+  step "Repository access: 'Only select repositories', then pick househunter."
+  step "Permissions → Repository permissions → Actions: 'Read and write'."
+  say  "  (Metadata: Read-only is added by itself.) Leave everything else alone."
+  step "Click 'Generate token' and copy it. It's shown only once."
+  pause "Press Enter once you've copied the token"
+  say "Next: paste it below. It goes into Supabase Vault, never into .env, the repo or a log."
+  say "This starts one poll to prove the token works, then schedules the job."
+  # The repo stage 9 ran poll.yml in; without it, install falls back to the git origin.
+  repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)
+  if DATABASE_URL="$DATABASE_URL" uv run --quiet python -m househunter.trigger install ${repo:+--repo "$repo"}; then
+    warn "Put a reminder in your calendar a week before the expiry date above. Then make a new"
+    say  "  token, run: uv run --env-file .env python -m househunter.trigger install"
+    say  "  and delete the old token on GitHub."
+  else
+    SKIPPED+=("poll schedule (uv run --env-file .env python -m househunter.trigger install)")
+  fi
+else
+  SKIPPED+=("poll schedule (uv run --env-file .env python -m househunter.trigger install)")
+fi
+pause
+
 finish
-note "Next: tell Claude the wizard is done, so it can switch on the 30-minute schedule."
+note "Check the schedule any time: uv run --env-file .env python -m househunter.trigger status"
 printf '\n'
 }
 

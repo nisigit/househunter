@@ -86,6 +86,14 @@ create table if not exists commutes (
     primary key (listing_id, dest_key)
 );
 
+-- One row, written by `python -m househunter.trigger install`: Supabase pg_cron starts each poll with a GitHub
+-- token (kept in Supabase Vault, never here), and the digest warns before that token expires.
+create table if not exists poll_trigger (
+    id                boolean primary key default true check (id),
+    token_expires_at  timestamptz,               -- null: no expiry, or unknown
+    updated_at        timestamptz not null default now()
+);
+
 -- Supabase serves the public schema over its Data API to anyone holding the project's anon key.
 -- RLS with no policies closes that door; the worker connects as the table owner, which bypasses RLS.
 alter table listings enable row level security;
@@ -93,3 +101,4 @@ alter table profiles enable row level security;
 alter table matches enable row level security;
 alter table runs enable row level security;
 alter table commutes enable row level security;
+alter table poll_trigger enable row level security;
