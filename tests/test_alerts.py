@@ -71,25 +71,37 @@ def test_zoopla_price_reduced_and_missing_fields():
     assert "SE1" not in repr(bare)
 
 
-def test_details_printed_above_the_link_stay_with_their_card():
-    def above(id_, price, headline, address):
-        return (f"<tr><td><h3>{price}</h3><p><strong>{headline}</strong><br>{address}</p>"
-                f'<a href="https://www.zoopla.co.uk/to-rent/details/{id_}/">'
-                f'<img src="https://lid.zoocdn.com/1/2/{id_}.jpg"> View property details</a></td></tr>')
-    html = zoopla_html([above("99000401", "&pound;1,000 pcm", "1 bed flat to rent", "Alpha Row, E8"),
-                        above("99000402", "&pound;2,000 pcm", "2 bed flat to rent", "Beta Row, N1")])
-    found, _ = zoopla.parse(cards.Bodies(html, None), SENT)
-    assert [(lst.source_id, lst.price_pcm, lst.bedrooms, lst.address, lst.image_url[-12:]) for lst in found] == [
-        ("99000401", 1000, 1, "Alpha Row, E8", "99000401.jpg"),
-        ("99000402", 2000, 2, "Beta Row, N1", "99000402.jpg"),
-    ]
+def _summary(found):
+    return [(lst.source_id, lst.price_pcm, lst.bedrooms, lst.address, (lst.image_url or "")[-12:]) for lst in found]
 
-    plain = ("New properties\n2 Bed Flat, Alpha Row, E8 - £1,500\nView ( https://www.openrent.co.uk/99000403 )\n"
-             "1 Bed Flat, Beta Row, N1 - £1,100\nView ( https://www.openrent.co.uk/99000404 )\n"
+
+def test_details_stay_with_their_own_card_in_other_layouts():
+    def above(id_, price, headline, address, photo_linked=True):
+        img = f'<img src="https://lid.zoocdn.com/1/2/{id_}.jpg">'
+        return (f"<tr><td>{'' if photo_linked else img}<h3>{price}</h3><p><strong>{headline}</strong><br>{address}</p>"
+                f'<a href="https://www.zoopla.co.uk/to-rent/details/{id_}/">'
+                f"{img if photo_linked else ''} View property details</a></td></tr>")
+    want = [("99000401", 1000, 1, "Alpha Row, E8", "99000401.jpg"), ("99000402", 2000, 2, "Beta Row, N1", "99000402.jpg")]
+    cards_above = [above("99000401", "&pound;1,000 pcm", "1 bed flat to rent", "Alpha Row, E8"),
+                   above("99000402", "&pound;2,000 pcm", "2 bed flat to rent", "Beta Row, N1")]
+    # Details above the link; with a stray price after the last card and one in the header; unlinked photos.
+    for html in (zoopla_html(cards_above),
+                 zoopla_html(cards_above + ["<tr><td><p>Similar homes from &pound;900 pcm</p></td></tr>"],
+                             heading="Homes up to &pound;2,500 pcm"),
+                 zoopla_html([above("99000401", "&pound;1,000 pcm", "1 bed flat to rent", "Alpha Row, E8", False),
+                              above("99000402", "&pound;2,000 pcm", "2 bed flat to rent", "Beta Row, N1", False)])):
+        assert _summary(zoopla.parse(cards.Bodies(html, None), SENT)[0]) == want
+
+    # Details in a row of their own, apart from the link: skipped (and so reported), never mixed up.
+    split = "".join(f'<tr><td><a href="https://www.zoopla.co.uk/to-rent/details/{i}/">View</a></td></tr>'
+                    f"<tr><td><h3>&pound;{p} pcm</h3></td></tr>" for i, p in (("99000403", "1,100"), ("99000404", "1,200")))
+    assert zoopla.parse(cards.Bodies(zoopla_html([split]), None), SENT) == ([], 2)
+
+    # Plain text with the details above the links can't be split safely, so it yields nothing.
+    plain = ("New properties\n2 Bed Flat, Alpha Row, E8 - £1,500\nView ( https://www.openrent.co.uk/99000405 )\n"
+             "1 Bed Flat, Beta Row, N1 - £1,100\nView ( https://www.openrent.co.uk/99000406 )\n"
              "Your saved search criteria Price: £1000 - £2500 / month")
-    found, _ = openrent.parse(cards.Bodies(None, plain), SENT)
-    assert [(lst.source_id, lst.price_pcm, lst.address) for lst in found] == [
-        ("99000403", 1500, "Alpha Row, E8"), ("99000404", 1100, "Beta Row, N1")]
+    assert openrent.parse(cards.Bodies(None, plain), SENT) == ([], 0)
 
 
 def test_zoopla_plain_part_alone_has_no_listings():

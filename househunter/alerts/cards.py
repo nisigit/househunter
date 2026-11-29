@@ -1,10 +1,11 @@
 """Split an alert email into listing cards, whatever its exact layout.
 
 Links are matched on the listing id they carry, so a card can be found by any of its links: photo, title or
-"View property". Each listing's links mark out its card. Details sit inside or after those links (Zoopla and
-OpenRent today), or above them. The email is checked once: if no price sits inside the first card's links or
-after the last card's, but one sits above the first card, every card is read from the end of the previous
-card's links up to its own last link. Otherwise each card runs from its first link up to the next card's.
+"View property". In HTML, a card is the largest element around the listing's first link that holds no other
+listing's links and none of the email's footer: wherever the details sit around the link (above, inside or
+below), they stay with their own listing. In plain text, a card runs from its first link to the next card's;
+if the details look like they sit above the links instead, the text is not guessed at and yields no cards.
+A card that can't be read is skipped (and an alert with none fails the run), never given another's details.
 
 Click-tracking wrappers are unwrapped only when the real link is embedded in them (a query parameter, a
 percent-encoded or base64 path segment, or a Mailgun-style zlib token). Opaque trackers are never followed:
@@ -21,12 +22,12 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+from selectolax.lexbor import LexborHTMLParser, LexborNode
+
 from househunter.models import Listing
 
 IdFromUrl = Callable[[str], str | None]
 
-_HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1""", re.I | re.S)
-_IMG = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1""", re.I | re.S)
 _URL = re.compile(r"""https?://[^\s<>()"']+""")
 _INVISIBLE = re.compile(r"<!--.*?-->|<(script|style|head|title)\b.*?</\1\s*>", re.I | re.S)
 _BLOCK = re.compile(r"<br\s*/?>|</?(?:p|div|tr|td|th|li|ul|ol|h[1-6]|table|tbody|center|section)\b[^>]*>", re.I)
@@ -130,49 +131,57 @@ def cards(body: Bodies, id_from_url: IdFromUrl, image_ok: Callable[[str], bool] 
           stop: re.Pattern | None = None) -> list[Card]:
     """Cards from the HTML body, or from the plain-text body if the HTML has none."""
     if body.html:
-        found = _cards(_INVISIBLE.sub(" ", body.html), True, id_from_url, image_ok, stop)
+        found = _html_cards(_INVISIBLE.sub(" ", body.html), id_from_url, image_ok, stop)
         if found:
             return found
     if body.plain:
-        return _cards(body.plain, False, id_from_url, image_ok, stop)
+        return _plain_cards(body.plain, id_from_url, stop)
     return []
 
 
-def _cards(doc: str, is_html: bool, id_from_url: IdFromUrl, image_ok, stop) -> list[Card]:
-    links = [(m.start(), m.end(), m.group(2)) for m in _HREF.finditer(doc)] if is_html else \
-        [(m.start(), m.end(), m.group(0)) for m in _URL.finditer(doc)]
-    hits = [(start, end, lid) for start, end, url in links if (lid := listing_id(url, id_from_url))]
+def _html_cards(doc: str, id_from_url: IdFromUrl, image_ok, stop) -> list[Card]:
+    ids: dict[str, str | None] = {}  # href -> listing id, unwrapped once per email
+
+    def id_of(a: LexborNode) -> str | None:
+        href = a.attributes.get("href") or ""
+        if href not in ids:
+            ids[href] = listing_id(href, id_from_url)
+        return ids[href]
+
+    def ids_in(node: LexborNode) -> set[str]:
+        return {lid for a in node.css("a[href]") if (lid := id_of(a))}
+
+    firsts: dict[str, LexborNode] = {}
+    for a in LexborHTMLParser(doc).css("a[href]"):  # document order
+        if lid := id_of(a):
+            firsts.setdefault(lid, a)
+    out = []
+    for lid, card in firsts.items():
+        while (parent := card.parent) is not None and parent.tag not in ("body", "html", "-undef"):
+            if ids_in(parent) - {lid} or (stop and any(stop.search(x) for x in visible_lines(parent.html, True))):
+                break
+            card = parent
+        image = next((src for img in card.css("img[src]")
+                      if image_ok(src := html.unescape(img.attributes.get("src") or ""))), None)
+        out.append(Card(lid, _until(visible_lines(card.html, True), stop), image))
+    return out
+
+
+def _plain_cards(doc: str, id_from_url: IdFromUrl, stop) -> list[Card]:
+    hits = [(m.start(), m.end(), lid) for m in _URL.finditer(doc) if (lid := listing_id(m.group(0), id_from_url))]
     first: dict[str, int] = {}
     for start, _, lid in hits:
         first.setdefault(lid, start)
     order = sorted(first, key=first.get)
     if not order:
         return []
-    following = [first[lid] for lid in order[1:]] + [len(doc)]  # where the next card's links begin
-    last_end = {lid: max(e for s, e, other in hits if other == lid and first[lid] <= s < following[i])
-                for i, lid in enumerate(order)}
-    above_from = [max(0, first[order[0]] - 2000)] + [last_end[lid] for lid in order[:-1]]
-
-    def lines(a: int, b: int) -> list[str]:
-        return visible_lines(doc[a:b], is_html)
-
-    has_price = lambda ls: any(prices(line) for line in ls)
-    head, tail = order[0], order[-1]
-    above = (not has_price(lines(first[head], last_end[head]))                  # nothing inside its links,
-             and not has_price(_until(lines(last_end[tail], len(doc)), stop))   # nor after the last card's,
-             and has_price(lines(above_from[0], first[head])))                  # but something above the first
-    out = []
-    for i, lid in enumerate(order):
-        if above:  # previous card's links .. this card's last link; the footer is after the last link anyway
-            text = lines(above_from[i], last_end[lid])
-        else:  # this card's first link .. the next card's first link, minus the email's footer
-            text = _until(lines(first[lid], following[i]), stop)
-        image = None  # photos sit inside or after the card's first link in both layouts
-        if is_html:
-            image = next((html.unescape(m.group(2)) for m in _IMG.finditer(doc, first[lid], following[i])
-                          if image_ok(html.unescape(m.group(2)))), None)
-        out.append(Card(lid, text, image))
-    return out
+    following = [first[lid] for lid in order[1:]] + [len(doc)]
+    head_end = max(e for s, e, lid in hits if lid == order[0] and s < following[0])
+    has_price = lambda text: any(prices(line) for line in visible_lines(text, False))
+    if not has_price(doc[first[order[0]]:head_end]) and has_price(doc[:first[order[0]]]):
+        return []  # details above the links? then "first link to next card" would mix listings up
+    return [Card(lid, _until(visible_lines(doc[first[lid]:following[i]], False), stop), None)
+            for i, lid in enumerate(order)]
 
 
 def _until(lines: list[str], stop: re.Pattern | None) -> list[str]:
