@@ -41,6 +41,16 @@ UNVERIFIED = {
     "station": "station distance unknown",
     "commute": "commute time not confirmed",
 }
+# With only a postcode district the pin is the district centre, so area, station and commute are estimates
+# from there: one note replaces their three warnings.
+APPROX_COVERS = {"area", "station", "commute"}
+APPROX_NOTE = "approximate location: walk and commute times are estimates"
+
+
+def warnings(item: "Item") -> list[str]:
+    approx = bool(item.listing.location_approx)
+    out = [UNVERIFIED.get(u, u) for u in item.unverified if not (approx and u in APPROX_COVERS)]
+    return [APPROX_NOTE, *out] if approx else out
 
 
 @dataclass
@@ -161,13 +171,15 @@ def price_line(lst: Listing) -> str:
 def address_line(lst: Listing) -> str | None:
     if not lst.address:
         return None
-    return f"{lst.address} (approximate location)" if lst.location_approx else lst.address
+    return lst.address
 
 
 def station_line(item: Item) -> str | None:
     if item.station_name is None or item.station_m is None:
         return None
     walk = max(1, round(item.station_m * DETOUR / WALK_M_PER_MIN))
+    if item.listing.location_approx:  # measured from the district centre: no metres, just the estimate
+        return f"{item.station_name} · ~{walk} min walk"
     return f"{item.station_name} · {item.station_m}m, ~{walk} min walk"
 
 
@@ -181,7 +193,8 @@ def commute_lines(item: Item, c: Criteria) -> list[str]:
         if info["minutes"] is None:
             out.append(f"{d.label}: no public transport route found")
         else:
-            out.append(f"{d.label}: {info['minutes']} min by {info['summary']}")
+            about = "~" if item.listing.location_approx else ""
+            out.append(f"{d.label}: {about}{info['minutes']} min by {info['summary']}")
     return out
 
 
@@ -233,7 +246,7 @@ def render_text(profile_name: str, items: list[Item], c: Criteria, more: int, to
         lst = it.listing
         lines += [f"{price_line(lst)} · {what(lst, c)}", lst.title]
         lines += [x for x in [address_line(lst), station_line(it)] if x] + commute_lines(it, c)
-        extra = facts(lst, today) + [UNVERIFIED.get(u, u) for u in it.unverified]
+        extra = facts(lst, today) + warnings(it)
         if extra:
             lines.append(" · ".join(extra))
         lines.append(f"{source_name(lst.source)}: {lst.url}")
@@ -256,7 +269,7 @@ def render_html(profile_name: str, items: list[Item], c: Criteria, more: int, to
         details = [escape(x) for x in [address_line(lst), station_line(it)] if x]
         details += [f'<b style="color:#1a1a1a;font-weight:600">{escape(x)}</b>' for x in commute_lines(it, c)]
         extra = " · ".join(escape(x) for x in facts(lst, today))
-        warn = " · ".join(escape(UNVERIFIED.get(u, u)) for u in it.unverified)
+        warn = " · ".join(escape(w) for w in warnings(it))
         also = "".join(f' · <a href="{escape(c.url)}" style="color:#1a56db;text-decoration:none">'
                        f'{escape(also_label(c))}</a>' for c in it.copies)
         cards.append(f"""

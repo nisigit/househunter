@@ -60,6 +60,15 @@ export const UNVERIFIED: Record<string, string> = {
   commute: 'Commute time not confirmed',
 }
 
+// With only a postcode district, the pin is the district's centre: area, station and commute checks are
+// estimates from there, so one note replaces their three separate warnings.
+const APPROX_COVERS = new Set(['area', 'station', 'commute'])
+export const APPROX_NOTE = 'Approximate location: walk and commute times are estimates'
+export function warnings(unverified: string[], approx: boolean): string[] {
+  const out = unverified.filter((u) => !(approx && APPROX_COVERS.has(u))).map((u) => UNVERIFIED[u] ?? u)
+  return approx ? [APPROX_NOTE, ...out] : out
+}
+
 export const SOURCES: Record<string, string> = {
   rightmove: 'Rightmove', spareroom: 'SpareRoom', zoopla: 'Zoopla', openrent: 'OpenRent',
 }

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { setNotes, setState, splitListing } from './actions'
 import { Places } from './places'
-import { commuteMinutes, describe, destKey, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, sourceName, UNVERIFIED, walkMinutes } from '@/lib/format'
+import { commuteMinutes, describe, destKey, facts, MODE_COLOURS, MODE_NAMES, money, priceNote, sourceName, walkMinutes, warnings } from '@/lib/format'
 import type { Criteria, Item, MatchState } from '@/lib/types'
 
 const MatchMap = dynamic(() => import('./map'), { ssr: false, loading: () => <div className="map-loading" /> })
@@ -150,6 +150,7 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
   const [draft, setDraft] = useState(item.notes)
   const note = priceNote(item)
   const details = facts(item, today)
+  const warns = warnings(item.unverified, !!item.locationApprox)
 
   return (
     <li className="card" data-id={item.id} aria-current={selected || undefined}
@@ -167,14 +168,14 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
         <h3 className="what">
           <a href={item.url} target="_blank" rel="noreferrer">{describe(item, criteria)}</a>
         </h3>
-        {item.address && <p className="address">{item.address}{item.locationApprox && <span className="muted"> · approximate location</span>}</p>}
+        {item.address && <p className="address">{item.address}</p>}
         {item.stationName && item.stationM != null && (
           <p className="station">
             <span className="modes" aria-hidden>
               {(item.stationModes ?? []).map((m) => <i key={m} style={{ background: MODE_COLOURS[m] }} />)}
             </span>
             <span>{item.stationName}</span>
-            <span className="muted">{walkMinutes(item.stationM)} min walk</span>
+            <span className="muted">{item.locationApprox ? '~' : ''}{walkMinutes(item.stationM)} min walk</span>
             <span className="visually-hidden">({(item.stationModes ?? []).map((m) => MODE_NAMES[m]).join(', ')})</span>
           </p>
         )}
@@ -185,15 +186,13 @@ function Card({ item, criteria, today, selected, onSelect, onHover, onMove, onNo
             <p className="commute" key={destKey(d)}>
               <span className="commute-place">{d.label}</span>{' '}
               {info.minutes == null ? <span className="muted">no public transport route</span> : <>
-                <b>{info.minutes} min</b> <span className="muted">by {info.summary}</span>
+                <b>{item.locationApprox ? '~' : ''}{info.minutes} min</b> <span className="muted">by {info.summary}</span>
               </>}
             </p>
           )
         })}
         {details.length > 0 && <p className="facts">{details.join(', ')}</p>}
-        {item.unverified.length > 0 && (
-          <p className="unverified">{item.unverified.map((u) => UNVERIFIED[u] ?? u).join('. ')}</p>
-        )}
+        {warns.length > 0 && <p className="unverified">{warns.join('. ')}</p>}
         {item.copies.length > 0 && (
           <ul className="copies" onClick={(e) => e.stopPropagation()}>
             {item.copies.map((c) => (

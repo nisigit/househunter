@@ -44,12 +44,28 @@ def test_render_escapes_and_flags_unverified():
     assert subject("Flats", items) == "Flats: 2 new matches, from £1,700 pcm"
 
 
-def test_approximate_location_is_labelled():
-    items = [Item(flat(source="zoopla", address="Example Street, E8", location_approx=True), ["area"], None, None)]
-    for out in (render_text("Flats", items, Criteria(), more=0, today=TODAY),
-                render_html("Flats", items, Criteria(), more=0, today=TODAY)):
-        assert "Example Street, E8 (approximate location)" in out and "exact location unknown" in out
+def test_approximate_location_shows_estimates_with_one_note():
+    from househunter.commute import Destination
+    work = Destination("Work", 51.5133, -0.089, 40)
+    lst = flat(source="zoopla", address="Example Street, E8", location_approx=True)
+    items = [Item(lst, ["area", "station", "commute", "bedrooms"], "Dalston Junction", 700,
+                  {work.key: {"minutes": 30, "summary": "Windrush line"}})]
+    c = Criteria(commutes=[work])
+    for out in (render_text("Flats", items, c, more=0, today=TODAY), render_html("Flats", items, c, more=0, today=TODAY)):
+        assert "approximate location: walk and commute times are estimates" in out
+        assert "Dalston Junction · ~11 min walk" in out and "700m" not in out  # no false precision
+        assert "Work: ~30 min by Windrush line" in out
+        assert "bedrooms unknown" in out  # unrelated warnings stay
+        for gone in ("exact location unknown", "station distance unknown", "commute time not confirmed"):
+            assert gone not in out
         assert "Zoopla" in out
+
+
+def test_precise_location_keeps_its_own_warnings():
+    items = [Item(flat(), ["station", "commute"], None, None)]
+    text = render_text("Flats", items, Criteria(), more=0, today=TODAY)
+    assert "station distance unknown" in text and "commute time not confirmed" in text
+    assert "approximate location" not in text
 
 
 URL = os.environ.get("TEST_DATABASE_URL")
